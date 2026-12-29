@@ -11,6 +11,7 @@ Archivos:
 | `src/app.ts` | Rutas, CORS, límites de cuerpo, rate limits, tope diario, caché, errores |
 | `src/claude.ts` | Cliente de Anthropic, `askForJson` (reintento), mock sin clave, `attachSources` |
 | `src/prompts.ts` | Todos los prompts y reglas (sistema, apuntes, flujo, diorama, imágenes, mejora) |
+| `src/library.ts` / `src/libraryGaps.ts` | Biblioteca propia y su vocabulario para el prompt / medición de huecos (`library gaps`) |
 | `src/cache.ts` | Caché en memoria, máx. 100 museos y LRU aparte de 100 temarios (`getCachedDigest`) |
 | `src/images.ts` | Proxy de Wikipedia/Commons: resolución, descarga, LRU de archivos |
 | `src/photoDiorama.ts` | `POST /api/diorama-from-image`: recrea en 3D la escena de una imagen real (visión), caché y semillas |
@@ -130,6 +131,7 @@ Ver `.env.example`. Solo el servidor lee estas variables (nunca `VITE_*` para se
 | `MAX_DAILY_GENERATIONS` | `200` | Tope diario de llamadas a Claude |
 | `ENABLE_DEBUG_ROUTES` | (no definida) | `true` habilita `/api/improve-prompt`, `/api/assets-review` y `/api/library` |
 | `LIBRARY_DIR` | `apps/server/seed/library` | Biblioteca propia de modelos (`index.json` + `.glb`); ver «Biblioteca propia» |
+| `LIBRARY_GAPS_FILE` | `.cache/library-gaps.json` (relativo a `apps/server`) | Conteos de cobertura y huecos de la biblioteca; fuera de git |
 | `LIBRARY_SOURCE_URL` | URL del repo | Enlace que lleva el crédito de los `.glb` propios |
 | `ELEVENLABS_API_KEY` | (vacía) | Activa la voz natural; sin ella el cliente usa la voz del navegador |
 | `ELEVENLABS_VOICE_ID` / `ELEVENLABS_MODEL` | voz por defecto / `eleven_multilingual_v2` | Voz y modelo (el id se valida alfanumérico) |
@@ -220,8 +222,12 @@ Para que cada museo salga mejor que el anterior: lo que tú creas, y lo que la I
 
 **Semilla:** `seed/library/index.json` trae 80 objetos dibujados con Sonnet (lista en `keywords.txt`). Sembrar más: `npm run library:draw -w @mus3o/server -- --keywords "a,b" --out dibujos.json` (Sonnet, ~$0,0034 por objeto, avisa el costo) y `library import dibujos.json`. Haiku cuesta ~$0,00014 por pieza pero dibuja peor; Sonnet es ~25× más caro por pieza, así que solo se usa para sembrar, no por museo. Plan y mediciones: [plan-biblioteca-modelos.md](./plan-biblioteca-modelos.md).
 
+**Vocabulario en el prompt** (`libraryVocabulary` → `withVocabulary` → `dslSystem`): las tres rutas DSL (tema, apuntes y flujo completo) reciben al final del system prompt la palabra clave principal de cada entrada aprobada (hoy 126, ~1.270 caracteres; tope 1.400, ~350 tokens estimados; si no caben, quedan las más usadas). La IA la usa tal cual si encaja; si no, propone otro sustantivo físico. Es un solo bloque con `cache_control`, calculado una vez por proceso para que no cambie entre pedidos: **lo que apruebes con el servidor en marcha entra en el prompt al reiniciarlo** (la búsqueda sí lo usa al momento). `FLOW_FORMAT=json` no lleva vocabulario.
+
+**Huecos** (`libraryGaps.ts`): cada generación suma de dónde salió el modelo de cada pieza (biblioteca, Poly Pizza, IA, determinista) y qué palabras clave no resolvió la biblioteca. `npm run library -w @mus3o/server -- gaps [--limit N]` (30 por defecto) muestra la cobertura y las palabras que cayeron al respaldo, de más a menos repetidas, sin las que ya cubre la biblioteca aprobada. «Poly Pizza» cuenta assets **asignados**, no descargas logradas. Guarda hasta 1.000 palabras y solo conteos, nunca títulos ni apuntes; borrar el archivo reinicia la medición.
+
 **Curaduría**
-- Terminal, sin servidor: `npm run library -w @mus3o/server -- list [pending|approved|rejected] | show <id> | add-glb <archivo> --keywords a,b [--title T] | add-recipe <json> --keywords a,b | approve|reject|reset|remove <id>`.
+- Terminal, sin servidor: `npm run library -w @mus3o/server -- list [pending|approved|rejected] | show <id> | add-glb <archivo> --keywords a,b [--title T] | add-recipe <json> --keywords a,b | gaps [--limit N] | approve|reject|reset|remove <id>`.
 - API (solo con `ENABLE_DEBUG_ROUTES=true`, si no 404): `GET /api/library?status=`, `POST /api/library/recipe` (`{keywords, title, parts}`), `POST /api/library/glb?keywords=a,b&title=T` (cuerpo `model/gltf-binary`, ≤ 4 MB, firma `glTF`), `PATCH /api/library/:id`, `POST /api/library/:id/(approve|reject|reset)`, `DELETE /api/library/:id`.
 - Los `.glb` van por **Git LFS** (`.gitattributes`); las recetas son JSON pequeño. Lo aprobado en local se versiona con git. En producción el disco es efímero: cura en local y sube el cambio.
 - Privacidad: solo viajan palabras clave de objeto generadas por la IA, nunca el texto de los apuntes.
@@ -256,7 +262,8 @@ por lotes de 6 (máx. 24); 4) **respaldo determinista** (`fallbackShapes.ts`, si
   0,08 m, colores medios y vivos (nunca negro ni gris oscuro) y un ejemplo de calidad. Medido con los mismos objetos: Haiku pasó de bloques pequeños y oscuros a
   objetos coloridos y reconocibles (placa base, servidor, teclado, router, monitor…), casi al nivel de Sonnet, por ~$0,00017 por pieza (Sonnet: ~$0,0034–0,0045).
 - Tope de 350 tokens de salida por pieza; una salida cortada se recupera hasta la última pieza completa; las partes se validan con `PartSchema`.
-- El determinista elige una receta de 2 a 7 partes por la palabra clave (espada, escudo, llave, libro, corona, torre, lámpara, botella, árbol, barco, cañón, reloj,
+- El determinista elige una receta de hasta 8 partes por la palabra clave y, si esta no tiene receta, por el título. Primero van 37 familias de objetos concretos (`OBJECT_RECIPES`, 4 a 8 partes: telescopio,
+  puente, batería, estatua, pirámide, bandera, sombrero, cadena, montaña, ola, balanza, cofre, bicicleta, avión, cámara…) y después las genéricas (espada, escudo, llave, libro, corona, torre, lámpara, botella, árbol, barco, cañón, reloj,
   campana, persona, animal, célula, chip, memoria RAM) o, sin coincidencia, por la forma del glifo; el color sale del id de la pieza.
 - Lo dibujado en 3 y 4 se registra como pendiente en la biblioteca (salvo las piezas con asset de Poly Pizza).
 

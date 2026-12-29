@@ -39,11 +39,13 @@ import {
   SYSTEM_PROMPT,
   SYSTEM_PROMPT_LIGHT,
   userPrompt,
+  withVocabulary,
 } from "./prompts";
 import { attachImageSearches, retrieveSources } from "./enrich";
 import { hydrateMuseumAssets, polyEnabled } from "./polyPizza";
 import { applyDeterministicModels } from "./fallbackShapes";
-import { applyLibrary, recordGenerated } from "./library";
+import { applyLibrary, libraryVocabulary, recordGenerated } from "./library";
+import { modelOrigins, recordCoverage } from "./libraryGaps";
 import { fillMissingModels } from "./modelFallback";
 
 const MODEL = () => process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
@@ -139,6 +141,7 @@ export async function resolveModels(museum: Museum): Promise<Museum> {
   // Último respaldo, sin IA ni red: lo que nadie resolvió recibe un modelo procedural fijo.
   const done = applyDeterministicModels(current, own.resolved);
   await recordGenerated([...newlyDrawn(hydrated, current, "ai"), ...newlyDrawn(current, done, "deterministic")]);
+  await recordCoverage(modelOrigins({ resolved: own.resolved, hydrated, drawn: current }));
   return done;
 }
 
@@ -156,6 +159,11 @@ export function getClient(): Anthropic {
   });
   return client;
 }
+
+/** System prompt DSL + vocabulario de la biblioteca en un solo bloque estático cacheable (tema, apuntes y flujo completo). */
+export const dslSystem = (base: string): Anthropic.TextBlockParam[] => [
+  { type: "text", text: withVocabulary(base, libraryVocabulary()), cache_control: { type: "ephemeral" } },
+];
 
 /** Pide JSON a Claude y, si no valida, le devuelve el error una vez para que lo corrija. */
 async function askForJson<T>(
@@ -202,7 +210,7 @@ export async function generateMuseum(input: GenerateInput): Promise<Museum> {
 
   // El formato DSL reduce la longitud requerida a <2000 tokens garantizando baja latencia
   const museum = await askForJson(
-    { system: DSL_SYSTEM_PROMPT, content, maxTokens: isNotes ? 3500 : 2000 },
+    { system: dslSystem(DSL_SYSTEM_PROMPT), content, maxTokens: isNotes ? 3500 : 2000 },
     (raw) => parseAdaptiveMuseum(raw, topic),
   );
   return resolveModels(enrichMuseum(museum, isNotes ? cleanNotes(input.notes) : undefined));
@@ -293,8 +301,7 @@ async function generateFlowMuseumDsl(request: GenerateMuseumRequest): Promise<Mu
 
 /** Lo que se le pide al modelo en el flujo completo por DSL (compartido por la generación con y sin streaming). */
 export function flowDslCall(request: GenerateMuseumRequest) {
-  const system: Anthropic.TextBlockParam[] = [{ type: "text", text: FLOW_DSL_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }];
-  return { system, content: buildFlowContent(request, "dsl"), maxTokens: flowMaxTokens(roomPlan(request), request.mode) };
+  return { system: dslSystem(FLOW_DSL_SYSTEM_PROMPT), content: buildFlowContent(request, "dsl"), maxTokens: flowMaxTokens(roomPlan(request), request.mode) };
 }
 
 /** El flujo completo usa DSL salvo que FLOW_FORMAT=json (formato anterior, que no se puede leer por partes). */

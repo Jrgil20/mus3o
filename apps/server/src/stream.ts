@@ -14,6 +14,7 @@ import {
   checkFlowImages,
   completeMuseum,
   dslMaxTokens,
+  dslSystem,
   enrichMuseum,
   flowDslCall,
   parseAdaptiveMuseum,
@@ -92,7 +93,7 @@ export async function* streamNewMuseum(input: StreamInput, deps: StreamDeps): As
     const call = flow
       ? flowDslCall(flow)
       : {
-          system: DSL_SYSTEM_PROMPT,
+          system: dslSystem(DSL_SYSTEM_PROMPT),
           content: notesInput !== undefined ? dslNotesPrompt(notesInput) : dslUserPrompt(topic!),
           maxTokens: dslMaxTokens(input as GenerateInput),
         };

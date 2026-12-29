@@ -33,12 +33,19 @@ Problema: con Poly Pizza bloqueado (403 de Cloudflare), los pedestales dependía
 | # | Fase | Qué se hace | Hecho cuando |
 |---|---|---|---|
 | 1 | **Separar lo pendiente de lo curado** | Hoy cada generación local escribe entradas `pending` en `seed/library/index.json` (versionado) y ensucia git. Mover pendientes y contadores de uso (`uses`, que también reescriben el índice en cada generación) a `state.json`/`pending.json` (ignorados por git); `approve` pasa las entradas al índice versionado. | `git status` limpio tras generar museos; los tests de `library.test.ts` siguen en verde. |
-| 2 | **Medir cobertura** | Registrar por generación cuántas piezas resolvió la biblioteca, Poly Pizza, Haiku y el determinista. Comando `library gaps`: palabras clave que cayeron al respaldo, ordenadas por frecuencia. | Hay una tasa de aciertos de la biblioteca (objetivo inicial ≥ 40 %) y una lista de las 30 palabras más repetidas sin cobertura. |
-| 3 | **Palanca principal: vocabulario controlado** | Incluir en el system prompt (cacheado) las palabras clave de la biblioteca y pedir a la IA que elija de ahí cuando encaje y proponga un objeto literal si no. Coste: ~300 tokens cacheados (~$0,00006 por museo). | La tasa de aciertos sube (objetivo ≥ 60 %) sin bajar la calidad de las mnemotecnias; revisar con 5 temas distintos. |
+| 2 | **Medir cobertura** (herramienta hecha, §3b; falta medir) | Registrar por generación cuántas piezas resolvió la biblioteca, Poly Pizza, Haiku y el determinista. Comando `library gaps`: palabras clave que cayeron al respaldo, ordenadas por frecuencia. | Hay una tasa de aciertos de la biblioteca (objetivo inicial ≥ 40 %) y una lista de las 30 palabras más repetidas sin cobertura. |
+| 3 | **Palanca principal: vocabulario controlado** (implementado, §3b; falta validar con IA real) | Incluir en el system prompt (cacheado) las palabras clave de la biblioteca y pedir a la IA que elija de ahí cuando encaje y proponga un objeto literal si no. Coste: ~300 tokens cacheados (~$0,00006 por museo). | La tasa de aciertos sube (objetivo ≥ 60 %) sin bajar la calidad de las mnemotecnias; revisar con 5 temas distintos. |
 | 4 | **Ciclo de siembra periódico** | `library gaps` → `library:draw` con Sonnet sobre las 30–50 palabras principales → revisión visual → `library import`. Presupuesto: ~$0,0034 por objeto (50 objetos ≈ $0,17). | Una tanda por semana de pruebas o al cambiar de demo; cada tanda sube la tasa de aciertos. |
 | 5 | **Galería de revisión visual** | Página de depuración (`?demo=biblioteca`) que dibuja la biblioteca en rejilla con etiqueta y botones aprobar / rechazar sobre `/api/library`. Hoy la revisión se hizo con una página temporal. | Se revisan 50 objetos en menos de 5 minutos sin tocar la terminal. |
 | 6 | **`.glb` propios** | Pipeline para tus modelos de Blender: exportar `.glb`, comprimir (skill `gltf-compression`: texturas WebP 1024 px), `library add-glb`, Git LFS. Tienen prioridad sobre las recetas. | Cinco `.glb` propios en la biblioteca, cada uno ≤ 500 KB y verificado en el pedestal en navegador. |
-| 7 | **Calidad del respaldo** | Hecho (prompt refinado, §2b). Pendiente: pasar el conjunto de 24 objetos de prueba como regresión visual antes de cambiar el prompt. | Se conserva la calidad de §2b tras cualquier cambio de prompt. |
+| 7 | **Calidad del respaldo** | Hecho (prompt refinado, §2b; 37 recetas deterministas nuevas, §3b). Pendiente: pasar el conjunto de 24 objetos de prueba como regresión visual antes de cambiar el prompt. | Se conserva la calidad de §2b tras cualquier cambio de prompt. |
+
+## 3b. Hecho: vocabulario, huecos y recetas
+
+- **Fase 2:** `library gaps [--limit N]` y registro por generación en `.cache/library-gaps.json` (fuera de git). La tasa de aciertos real aún no se ha medido: hacen falta generaciones con IA.
+- **Fase 3:** las 126 palabras clave aprobadas van en el system prompt cacheado de tema, apuntes y flujo DSL. Pendiente: comparar la tasa de aciertos y la calidad de las mnemotecnias con 5 temas.
+- **Recetas deterministas:** 37 familias nuevas con silueta propia (`OBJECT_RECIPES` en `fallbackShapes.ts`), revisadas en un render local. El tono oscuro de las recetas anteriores se aclaró para que se vean sobre el fondo del museo.
+- La fase 1 sigue pendiente: `pending` y `uses` aún se escriben en `seed/library/index.json`.
 
 ## 4. Decisiones y riesgos
 
@@ -53,6 +60,8 @@ Problema: con Poly Pizza bloqueado (403 de Cloudflare), los pedestales dependía
 ```bash
 # Ver qué hay
 npm run library -w @mus3o/server -- list approved
+# Ver cobertura y qué falta (de más a menos repetido)
+npm run library -w @mus3o/server -- gaps --limit 30
 # Dibujar objetos nuevos con Sonnet (pide aprobación de gasto: ~$0,0034 por objeto) y revisarlos
 npm run library:draw -w @mus3o/server -- --keywords "kettle,violin case" --out /tmp/dibujos.json
 # Importar lo bueno (entra aprobado) y verificar

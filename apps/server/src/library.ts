@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -92,6 +93,7 @@ const queueSave = (map: Map<string, LibraryEntry>) => {
 /** Solo para pruebas: olvida el estado en memoria para releer desde disco. */
 export const resetLibraryState = () => {
   entries = null;
+  vocabulary = null;
   saving = Promise.resolve();
 };
 
@@ -120,6 +122,38 @@ export async function findInLibrary(keyword: string | undefined): Promise<Librar
     if (!best || score > best.score || (score === best.score && e.updatedAt > best.e.updatedAt)) best = { e, score };
   }
   return best?.e ?? null;
+}
+
+/** Tope del vocabulario en el prompt: ~350 tokens. */
+const MAX_VOCABULARY_CHARS = 1400;
+let vocabulary: string[] | null = null;
+
+/**
+ * Palabras clave aprobadas que se ofrecen a la IA (la principal de cada entrada, sin duplicados, en orden alfabético).
+ * Se calcula una vez por proceso: el system prompt debe ser idéntico entre pedidos para que se lea de la caché, así que
+ * lo aprobado con el servidor en marcha entra al reiniciarlo. Si no caben todas, quedan las más usadas.
+ */
+export function libraryVocabulary(): string[] {
+  if (vocabulary) return vocabulary;
+  let list: LibraryEntry[] = [];
+  try {
+    list = JSON.parse(readFileSync(indexFile(), "utf8")) as LibraryEntry[];
+  } catch {
+    // Sin biblioteca: el prompt va sin vocabulario.
+  }
+  const uses = new Map<string, number>();
+  for (const e of list) {
+    const key = e.status === "approved" ? normalizeKeyword(e.keywords[0]) : "";
+    if (key) uses.set(key, Math.max(uses.get(key) ?? 0, e.uses));
+  }
+  const picked: string[] = [];
+  let chars = 0;
+  for (const [key] of [...uses].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1))) {
+    if (chars + key.length + 2 > MAX_VOCABULARY_CHARS) break;
+    chars += key.length + 2;
+    picked.push(key);
+  }
+  return (vocabulary = picked.sort());
 }
 
 const sourceUrl = () => process.env.LIBRARY_SOURCE_URL || "https://github.com/platanus-hack/platanus-hack-26-ve-team-5";

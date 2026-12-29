@@ -5,11 +5,13 @@
  *   npm run library -w @mus3o/server -- add-glb <archivo.glb> --keywords "sword,blade" [--title "Espada"]
  *   npm run library -w @mus3o/server -- add-recipe <partes.json> --keywords "key" [--title "Llave"]
  *   npm run library -w @mus3o/server -- import <dibujos.json> [--origin ai|manual]   (lote de recetas revisadas, entran aprobadas)
+ *   npm run library -w @mus3o/server -- gaps [--limit N]   (palabras clave que cayeron al respaldo, por frecuencia)
  *   npm run library -w @mus3o/server -- approve|reject|reset|remove <id>
  * Escribe en LIBRARY_DIR (por defecto apps/server/seed/library): lo que apruebes aquí lo versionas con git.
  */
 import { readFile } from "node:fs/promises";
 import { addGlb, addRecipe, getEntry, importRecipes, libraryDir, listLibrary, removeEntry, setLibraryStatus, type LibraryStatus } from "../src/library";
+import { gapsFile, listGaps } from "../src/libraryGaps";
 
 const [cmd, ...rest] = process.argv.slice(2);
 const flag = (name: string) => {
@@ -60,6 +62,17 @@ async function main() {
       console.log(`${added.length} añadidas, ${skipped.length} omitidas${skipped.length ? ` (${skipped.join(", ")})` : ""}`);
       return;
     }
+    case "gaps": {
+      const limit = flag("limit") === undefined ? 30 : Number(flag("limit"));
+      if (!Number.isInteger(limit) || limit < 1) throw new Error("--limit debe ser un entero mayor que 0");
+      const { totals, gaps, pending } = await listGaps(limit);
+      const pieces = totals.library + totals.poly + totals.ai + totals.deterministic;
+      const pct = (n: number) => `${n} (${pieces ? Math.round((n / pieces) * 100) : 0} %)`;
+      console.log(`Piezas: ${pieces} | biblioteca ${pct(totals.library)} | Poly Pizza ${pct(totals.poly)} | IA ${pct(totals.ai)} | determinista ${pct(totals.deterministic)}`);
+      console.log(gaps.length ? gaps.map((g) => `${String(g.total).padStart(4)}  ${g.keyword.padEnd(24)} IA ${g.ai}, determinista ${g.deterministic}, Poly Pizza ${g.poly}`).join("\n") : "(sin huecos)");
+      console.log(`\n${gaps.length} de ${pending} huecos. ${gapsFile()}`);
+      return;
+    }
     case "approve":
     case "reject":
     case "reset": {
@@ -72,7 +85,7 @@ async function main() {
       console.log((await removeEntry(positional[0] ?? "")) ? "Eliminada" : "No encontrada");
       return;
     default:
-      console.log("Comandos: list [estado] | show <id> | add-glb <archivo> --keywords a,b [--title T] | add-recipe <json> --keywords a,b [--title T] | import <json> [--origin ai|manual] | approve|reject|reset|remove <id>");
+      console.log("Comandos: list [estado] | show <id> | add-glb <archivo> --keywords a,b [--title T] | add-recipe <json> --keywords a,b [--title T] | import <json> [--origin ai|manual] | gaps [--limit N] | approve|reject|reset|remove <id>");
   }
 }
 
