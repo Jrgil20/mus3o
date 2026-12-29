@@ -20,8 +20,8 @@ Presupuesto: **tope duro 5,000 créditos Engineering** (~6.3 % de los 79,225.90 
 |---|---|---|---|---|---|---|---|
 | T1 | Mundos vivos más ricos (dioramas desde foto) | S4 | **high** (GPT-6.3 Astra) | 800 | 30m | done | `fd497a5` |
 | T2 | Piezas 3D reconocibles: vocabulario de biblioteca, `library gaps`, recetas deterministas | S1 | **standard** (Claude Opus 5.6) | 1,400 | 40m | done | `ed731a8` |
-| T3 | Generación dinámica y flujo inicial a prueba de fallos (crash/basura/trabado) | S2, S3 | **standard** (Claude Opus 5.6) | 1,600 | 45m | pending | — |
-| T4 | Reserva: revisión, arreglos de regresiones y cierre | S1–S4 | **standard** | 1,200 | 30m | pending | — |
+| T3 | Generación dinámica y flujo inicial a prueba de fallos (crash/basura/trabado) | S2, S3 | **standard** (Claude Opus 5.6) | 1,600 | 45m | done | `91b67db` |
+| T4 | Reserva: revisión, arreglos de regresiones y cierre | S1–S4 | **standard** | 1,200 | 30m | no usada | — |
 
 Suma de topes: 800 + 1,400 + 1,600 + 1,200 = **5,000 créditos**. El agente de cada sesión no hace commits ni push: el orquestador revisa el diff, corre los tests, commitea por unidad en `feat/museum-quality` y actualiza este documento. Arranque: solo se lanza la siguiente sesión después de verificar e integrar la anterior; si una sesión se pasa de su tope o el diff no sirve, se detiene (`perplexity computer session stop --yes <id>`) y se re-encuadra con la reserva.
 
@@ -92,3 +92,15 @@ Qué hace que queme más o menos
 - Revisión: `libraryVocabulary()` mete las 126 keywords aprobadas (~1,270 chars, ≤1,400) en un único bloque `cache_control` estático en `dslSystem` para tema, apuntes y flujo DSL (se refresca al reiniciar); `libraryGaps.ts` registra origen/huecos por generación en `.cache/library-gaps.json` (cola serializada, fallos no rompen la generación, solo palabras y conteos) y `library gaps [--limit N]` los muestra; `fallbackShapes.ts` añade 37 familias concretas (4–8 partes, tonos medios) y ahora la keyword manda sobre el título; tono oscuro aclarado; docs actualizadas. `stream.test.ts` conserva un test lento preexistente (~10 s, no tocado).
 - Verificación del orquestador: server 329/329 (27 archivos), shared 145/145 (7), typecheck limpio; CLI `library gaps` responde sin errores; web sin cambios (la sesión reportó 884/884). Commit T2: `ed731a8`.
 - Siguiente: T3 (standard, tope 1,600).
+
+### L7 — Lanzamiento de T3 (18:5x VET)
+
+- Sesión T3 `ceda5c61-5a1f-4a46-96db-fcf3f2d554b6` (standard / Claude Opus 5.6, `--device here`, `--project mus3o`, `--timeout 45m`, `--on-interaction deny`, tope 1,600 cr) lanzada en segundo plano con `.local/perplexity/t3-reliability/prompt.md`; salida en `.local/perplexity/t3-reliability/`. Doc `docs(odd)` de cierre T1/T2 commiteado en `e384205`.
+
+### L8 — Cierre de T3 y del proyecto (2026-12-29, orquestador)
+
+- Sesión `ceda5c61-5a1f-4a46-96db-fcf3f2d554b6` terminó con exit 0. **Gasto real: 836.78 cr** (Engineering 26,613.66 → 27,450.44); quedan **77,549.56**. Acumulado del proyecto: **1,684.92 cr de 5,000** (calibración 8.58 + T1 311.91 + T2 527.65 + T3 836.78 = 1,684.92; 33.7 % del tope). Reserva T4 sin usar: **3,315.08 cr** ahorrados. Saldo regular (2,417.44) y uso semanal intactos en todas las mediciones.
+- Revisión T3: `stream.ts` añade `watchedText` (timeout primera sala 60 s / silencio 30 s / cierre 3D 60 s, configurables por `STREAM_*_TIMEOUT_MS`), valida cada sala contra `MuseumStreamEventSchema`, filtra aristas a salas emitidas, descarta salas/piezas cortadas (`lenient` + `dropIncomplete`), rechaza respuestas sin ROOM/PIECE en flujo, relaja quiz→exploration y biography→education, remapea el grafo tras sanear ids y cierra con respaldo determinista sin cachear si fallan los modelos; `app.ts` captura fallos previos del handler y no gasta cupo si hay caché; cliente: watchdogs 75 s / 120 s, línea NDJSON dañada se salta, salas parciales válidas al recargar (`mode: exploration`), «Cancelar»/Esc siempre disponible en la intro y «Saltar» con ≥1 sala; el palacio anterior se conserva con su progreso si se cancela/falla sin salas. Docs y `.env.example` actualizados.
+- Verificación del orquestador: shared **154/154** (8 archivos), server **351/351** (28), web **900/900** (80), `npm run typecheck` limpio y `npm run build` completo OK (solo aviso preexistente de tamaño de chunks). Commit T3: `91b67db`.
+- T4 no lanzada: sin regresiones ni pendientes bloqueantes; gasto total 1,684.92 de 5,000. Pendientes honestos: validación manual en navegador del flujo en vivo (cancelar/saltar/descenso) y de la generación con IA real (no hay `ANTHROPIC_API_KEY` local); push/PR de `feat/museum-quality` quedan a decisión del usuario.
+- Mirror Engram: pendiente (herramientas no disponibles).
