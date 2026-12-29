@@ -160,6 +160,7 @@ Tests: `palace.test.ts`, `slots.test.ts`, `keys.test.ts`, `sources.test.ts`, `so
 | `ArisCompanion.tsx` | Aris acompaña al jugador en la escena y reacciona a lo que pasa: de frente a ti mientras te escucha o procesa tu pregunta (con tres puntos de "pensando" sobre la cabeza), y de perfil (~90°) mientras habla o explica un concepto |
 | `palace/arisConversation.ts` | Conversación por voz: bucle escuchar → responder → volver a escuchar, con pausas y límites (ver [voz.md](./voz.md)) |
 | `arisPose.ts` | Lógica pura de esa reacción: `arisActivity` (escuchando > hablando > pensando > reposo), `isArisPending` (máx. 8 s sin voz) y `profileFacing` (hacia dónde mira de perfil) |
+| `arisMotion.ts` | Dinámica pura de Aris, sin allocations por frame: muelle, ladeo, giro, arco de hombro, gestos y presencia (ver sección 7). Test: `arisMotion.test.ts` |
 | `RoomPeek.tsx` | Lobby de la landing (sala de inicio del ejemplo con muros lisos beige, alfombra roja) y cámara que sigue el scroll |
 | `LobbyPoster.tsx` | Cuadro diorama interactivo 3D en el muro oeste (a la derecha de Founders): modelo animado de guacamaya (`ParrotDiorama.tsx`, `public/models/parrot-filigree.glb`) en hornacina con marco oscuro; redirige a `https://hack.platan.us/` al hacer clic o al apuntar caminando |
 | `LogoSculpture.tsx` | Escultura central del lobby: logotipo (`public/brand.svg`, `SVGLoader` + `ExtrudeGeometry`) de pie sobre un pedestal, girando en Y |
@@ -242,6 +243,14 @@ Asistente de estudio **sin IA**, por reglas:
 - **Menos fallback:** además de las reglas de navegación, Aris reconoce conceptos y salas **por nombre** (tildes ignoradas y un typo de tolerancia) y responde con el texto o la asociación mnemotécnica de la pieza; lista los conceptos de la sala, cuenta salas, explica los controles y el método de Loci. Las coincidencias por subcadena o Levenshtein exigen palabras de 4+ letras (evita que "escolástica" salude). Preguntas sin letras reales (`??`) no llaman a Haiku.
 - **Límite de esfuerzo de la ayuda:** `askArisHelp` (`lib/api.ts`) responde con el respaldo, sin red, si ya hay una consulta en curso, si pasaron menos de 4 s desde la anterior o si se llegó a 10 por sesión; repite desde caché la misma pregunta en la misma sala.
 - **Ayuda de Haiku:** cuando ninguna regla coincide, `evaluateArisQuery` devuelve `needsHelp: true` y `askAris` (store) muestra "Déjame pensarlo…" y llama a `POST /api/aris-help` (`lib/api.ts` → `askArisHelp`) con la pregunta, el título del palacio, la sala actual y hasta 12 títulos de conceptos (nunca los apuntes). Si falla o no hay IA, se muestra el respaldo guiado de siempre. Si el jugador cierra el globo o pregunta otra cosa mientras tanto, la respuesta tardía se descarta.
+
+### Movimiento de Aris (`scene/arisMotion.ts`, `scene/ArisCompanion.tsx`)
+
+- **Seguimiento:** muelle de amortiguación crítica en subpasos de hasta 1/120 s, con máximo de 12 m/s y 45 m/s². Anticipa parte de la velocidad del jugador para no quedarse atrás al caminar. Si un paso entra en un collider, se desliza por el eje libre. Si queda a más de 6 m, o retenido por un muro, se desvanece y reaparece a tu lado.
+- **Ladeo y flotación:** se inclina hacia donde avanza (roll lateral, pitch frontal) y flota más rápido y corto al moverse; quieto, deriva unos centímetros. El ladeo y los gestos van en un grupo interior, sin mover el anclaje. El giro tiene velocidad y aceleración máximas.
+- **Cambio de hombro:** arco de 1,5 s por delante del jugador, algo más bajo a mitad de camino para no tapar la mira. Ocurre cada 14 s (no mientras habla o piensa) o si el hombro actual sigue bloqueado 0,35 s. Si el arco choca, se repliega; si no cabe, se pospone 1,2 s.
+- **Gestos:** escuchando se inclina hacia ti y ladea la cabeza; hablando cabecea con ritmo (de perfil); pensando pulsa despacio bajo los tres puntos; en reposo lanza miradas cortas y rápidas. Se mezclan de forma gradual.
+- **Presencia:** al terminar la intro, cargar el modelo o salir de un cuadro crece desde escala 0 en 0,45 s. Al cambiar de sala se encoge en 0,3 s y reaparece igual en la posición nueva.
 
 ## 8. Otras piezas
 
