@@ -115,7 +115,7 @@ export function skipIntro() {
   if (introState.mode === 'build' && introState.active && introState.timeline) {
     introState.frozenAt = null
     if (introState.buildDone) introState.t = introState.timeline.total
-    // Sin ninguna sala aún no hay nada a donde saltar.
+    // Sin ninguna sala aún no hay nada a donde saltar: ahí se cancela (`introKeyAction`, IntroOverlay).
     else if (useIntro.getState().arrived > 0) introState.skipRequested = true
     return
   }
@@ -127,6 +127,15 @@ export function skipIntro() {
   }
 }
 
+/** Con 0 salas no se puede saltar, pero siempre se puede cancelar y volver a la landing. */
+export const canCancelBuild = (ui: Pick<IntroUi, 'building' | 'arrived'>) => ui.building && ui.arrived === 0
+
+/** Qué hace una tecla durante la intro. Cancelar solo con Esc: Espacio o Enter por costumbre no deben tirar la generación. */
+export function introKeyAction(code: string, ui: Pick<IntroUi, 'building' | 'arrived'>): 'skip' | 'cancel' | null {
+  if (canCancelBuild(ui)) return code === 'Escape' ? 'cancel' : null
+  return code === 'Space' || code === 'Enter' || code === 'NumpadEnter' || code === 'Escape' ? 'skip' : null
+}
+
 export function finishIntro() {
   introState.active = false
   useIntro.setState({ phase: 'done' })
@@ -134,11 +143,12 @@ export function finishIntro() {
 
 /** Corta una intro en curso (al salir del palacio). No toca el registro de palacios ya vistos en la sesión. */
 export function abortIntro() {
-  const wasActive = introState.active
+  // Con movimiento reducido no hay vuelo (`active` es false) pero la intro sigue "playing": también hay que cerrarla.
+  const wasPlaying = introState.active || useIntro.getState().phase === 'playing'
   introState.active = false
   resetBuildFlags()
   startedFor = null
-  if (wasActive) useIntro.setState({ phase: 'done', building: false })
+  useIntro.setState(wasPlaying ? { phase: 'done', building: false } : { building: false })
 }
 
 /** Solo pruebas. */

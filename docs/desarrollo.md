@@ -54,6 +54,7 @@ Ver la tabla completa en [servidor.md](./servidor.md) §6. Resumen:
 | `ANTHROPIC_DIORAMA_MODEL` | No | el principal (Haiku se probó y se descartó: ver `servidor.md`). También lo usa `POST /api/diorama-from-image` |
 | `MAX_DAILY_PHOTO_DIORAMAS` / `PHOTO_DIORAMA_RATE_LIMIT` | No | 150 por día / 20 por minuto y por IP (dioramas desde la foto) |
 | `DIORAMA_SEED_DIR` | No | `apps/server/seed/dioramas` (semillas de dioramas de foto, en el repo) |
+| `STREAM_FIRST_ROOM_TIMEOUT_MS` / `STREAM_IDLE_TIMEOUT_MS` / `STREAM_CLOSE_TIMEOUT_MS` | No | 60000 / 30000 / 60000 (plazos del stream de generación) |
 | `FLOW_FORMAT` | No | `dsl` (`json` = formato anterior, más caro) |
 
 **Reglas:** `.env` está ignorado por git. Solo el servidor lee variables. Nunca uses `VITE_*` para secretos.

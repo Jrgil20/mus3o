@@ -131,8 +131,34 @@ const safeStorage = createJSONStorage(() => {
   }
 })
 
-/** Palacio que había antes de empezar a construir uno nuevo: se recupera si la IA falla sin dar ninguna sala. */
-let palaceBeforeBuild: Museum | null = null
+type Saved = Pick<State, 'palace' | 'sourceText' | 'userImages' | 'memorized' | 'roomKeys' | 'unlockedDoors'>
+const savedOf = ({ palace, sourceText, userImages, memorized, roomKeys, unlockedDoors }: Saved): Saved => ({ palace, sourceText, userImages, memorized, roomKeys, unlockedDoors })
+const NOTHING_SAVED: Saved = { palace: null, sourceText: null, userImages: {}, memorized: {}, roomKeys: {}, unlockedDoors: {} }
+
+/** Palacio (con su progreso) que había antes de construir uno nuevo: se recupera si se cancela o la IA falla sin dar ninguna sala. */
+let beforeBuild: Saved | null = null
+
+/** Quita la puerta reservada del palacio a medias. Si no se puede, vale el layout que ya se está viendo. */
+function closeLayout(layout: PalaceLayout): PalaceLayout {
+  try {
+    return finalizeLayout(layout)
+  } catch {
+    return layout
+  }
+}
+
+/** Una sala que ya está levantada no puede desaparecer: si el museo final no la trae, se conserva con sus enlaces. */
+function keepLiveRooms(museum: Museum, live: Museum): Museum {
+  const ids = new Set(museum.rooms.map((r) => r.id))
+  const missing = live.rooms.filter((r) => !ids.has(r.id))
+  if (missing.length === 0) return museum
+  return {
+    ...museum,
+    rooms: [...museum.rooms, ...missing],
+    mode: 'exploration',
+    graph: { start: live.graph?.start ?? live.rooms[0].id, edges: live.graph?.edges ?? [] },
+  }
+}
 
 /** Palacio en construcción: las salas llegadas y las aristas provisionales conocidas hasta ahora (el grafo final llega al terminar). */
 function growing(palace: Museum, rooms: Room[], edges: GraphEdge[]): Museum {
@@ -168,6 +194,12 @@ export const useStore = create<State>()(
       build: IDLE_BUILD,
 
       enterPalace: (rawPalace, sourceText, userImages = {}) => {
+        // Entrar a otro palacio corta la construcción que siguiera abierta.
+        if (get().build.status === 'building') {
+          cancelBuildSession()
+          beforeBuild = null
+          abortIntro()
+        }
         if (Object.keys(userImages).length > 0) {
           void replaceUserImages(userImages)
         }
@@ -209,9 +241,10 @@ export const useStore = create<State>()(
         }
         const before = get()
         // Si ya había una construcción abierta, se corta; el palacio "anterior" es el de antes de ella.
-        if (before.build.status !== 'building') palaceBeforeBuild = before.palace
+        if (before.build.status !== 'building') beforeBuild = savedOf(before)
         set({
-          palace: growing({ title, theme: { palette: ['#3b82f6', '#0f172a'], ambience: 'cathedral' }, rooms: [], mode: 'education' } as unknown as Museum, [], []),
+          // `exploration` solo pide que el grafo sea conexo: si se corta a medias, lo guardado sigue validando al recargar.
+          palace: growing({ title: title.slice(0, LIMITS.maxTitle), theme: { palette: ['#3b82f6', '#0f172a'], ambience: 'cathedral' }, rooms: [], mode: 'exploration' } as unknown as Museum, [], []),
           sourceText: capSourceText(sourceText),
           userImages: userImages ?? {},
           layout: emptyLayout(),
@@ -238,13 +271,15 @@ export const useStore = create<State>()(
         beginBuildIntro({ reducedMotion })
       },
       setBuildTitle: (title) =>
-        set((s) => (s.build.status === 'building' && s.palace ? { palace: { ...s.palace, title } } : {})),
+        set((s) => (s.build.status === 'building' && s.palace ? { palace: { ...s.palace, title: title.slice(0, LIMITS.maxTitle) } } : {})),
       addBuiltRoom: (incoming, edges) => {
         const s = get()
         if (s.build.status !== 'building' || !s.palace || !s.layout) return
         if (s.palace.rooms.length >= LIMITS.maxRooms || s.palace.rooms.some((r) => r.id === incoming.id)) return
         const room = attachDioramasToArrivingRoom(s.palace.rooms, incoming, s.palace.title)
-        const layout = appendRoomToLayout(s.layout, room, edges)
+        // Aristas a salas que no están: se ignoran (sin ninguna útil, la sala cuelga de la anterior).
+        const here = new Set([...s.palace.rooms.map((r) => r.id), room.id])
+        const layout = appendRoomToLayout(s.layout, room, edges?.filter((e) => here.has(e.from) && here.has(e.to)))
         // La llegada se registra antes de publicar la sala: cuando React la dibuja, su levantamiento ya está en el reloj.
         introRoomArrived(layout.rooms[layout.rooms.length - 1], layout.rooms.length - 1)
         const palace = growing(s.palace, [...s.palace.rooms, room], streamEdges(layout))
@@ -266,9 +301,10 @@ export const useStore = create<State>()(
         if (!s.palace || !s.layout) return
         const live = new Map(s.palace.rooms.map((r) => [r.id, r]))
         // Se conservan los dioramas ya mostrados; la biblioteca solo completa lo que falte.
+        const full = keepLiveRooms(museum, s.palace)
         const palace = attachDioramasToFinalMuseum({
-          ...museum,
-          rooms: museum.rooms.map((r) => {
+          ...full,
+          rooms: full.rooms.map((r) => {
             const diorama = live.get(r.id)?.diorama
             return diorama && !r.diorama ? { ...r, diorama } : r
           }),
@@ -287,7 +323,7 @@ export const useStore = create<State>()(
           lastKeyRoomId: null,
           build: { ...IDLE_BUILD, status: 'done', rooms: palace.rooms.length, summary: verified + unverified > 0 ? sourceSummary(palace) : null },
         })
-        palaceBeforeBuild = null
+        beforeBuild = null
         introBuildDone()
       },
       failBuildingPalace: (error) => {
@@ -298,25 +334,23 @@ export const useStore = create<State>()(
           // Nada que conservar: de vuelta a la landing, con el palacio de antes y el error a la vista.
           set({
             screen: 'landing',
-            palace: palaceBeforeBuild,
+            ...(beforeBuild ?? NOTHING_SAVED),
             layout: null,
-            memorized: {},
-            roomKeys: {},
             build: { ...IDLE_BUILD, error },
           })
-          palaceBeforeBuild = null
+          beforeBuild = null
           abortIntro()
           resetDioramaState()
           resetMainImages()
           return
         }
         set({
-          layout: finalizeLayout(s.layout),
+          layout: closeLayout(s.layout),
           memorized: learnedMap(s.palace),
           roomKeys: earnedRoomKeys(s.palace, {}, {}),
           build: { ...IDLE_BUILD, status: 'cut', rooms: n, notice: `Aris se interrumpió; tu museo quedó con ${n} ${n === 1 ? 'sala' : 'salas'}` },
         })
-        palaceBeforeBuild = null
+        beforeBuild = null
         introBuildDone()
       },
       clearBuildError: () => set((s) => (s.build.error ? { build: { ...s.build, error: null } } : {})),
@@ -328,10 +362,10 @@ export const useStore = create<State>()(
           const n = get().palace?.rooms.length ?? 0
           set(
             n === 0
-              ? { palace: palaceBeforeBuild, layout: null, build: IDLE_BUILD }
-              : { layout: finalizeLayout(get().layout ?? emptyLayout()), build: { ...IDLE_BUILD, status: 'cut', rooms: n } },
+              ? { ...(beforeBuild ?? NOTHING_SAVED), layout: null, build: IDLE_BUILD }
+              : { layout: closeLayout(get().layout ?? emptyLayout()), build: { ...IDLE_BUILD, status: 'cut', rooms: n } },
           )
-          palaceBeforeBuild = null
+          beforeBuild = null
         }
         set({
           screen: 'landing',
@@ -433,16 +467,19 @@ export const useStore = create<State>()(
       name: 'mus3o-v1',
       storage: safeStorage,
       // Solo el contenido y el progreso; el layout se recalcula.
-      partialize: (s) => ({
-        // Mientras no llega ninguna sala, el palacio guardado sigue siendo el de antes (el solar vacío no es un palacio).
-        palace: s.build.status === 'building' && (s.palace?.rooms.length ?? 0) === 0 ? palaceBeforeBuild : s.palace,
-        memorized: s.memorized,
-        roomKeys: s.roomKeys,
-        unlockedDoors: s.unlockedDoors,
-        freeExplore: s.freeExplore,
-        sourceText: s.sourceText,
-        arisMuted: s.arisMuted,
-      }),
+      partialize: (s) => {
+        // Mientras no llega ninguna sala, lo guardado sigue siendo lo de antes (el solar vacío no es un palacio).
+        const from = s.build.status === 'building' && (s.palace?.rooms.length ?? 0) === 0 ? (beforeBuild ?? NOTHING_SAVED) : s
+        return {
+          palace: from.palace,
+          memorized: from.memorized,
+          roomKeys: from.roomKeys,
+          unlockedDoors: from.unlockedDoors,
+          freeExplore: s.freeExplore,
+          sourceText: from.sourceText,
+          arisMuted: s.arisMuted,
+        }
+      },
       // Lo guardado puede estar corrupto o venir de otra versión: se valida antes de usarlo.
       merge: (persisted, current) => {
         const p = persisted as

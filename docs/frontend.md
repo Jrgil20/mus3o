@@ -99,6 +99,21 @@ Reglas importantes:
 - **Acciones clave:** `enterPalace(palace, sourceText)`, `resume`, `exitToLanding`, `setMode`, `startReview`, `toggleMemorized`, `pickupKey`, `unlockDoor`, `setFreeExplore`, `recordExam`, `askAris`.
 - **Aviso de llave:** `lastKeyRoomId` guarda la última sala ganada para mostrarla en el HUD.
 
+### Construcción en vivo (`build/liveBuild.ts`)
+
+`startLiveBuild` entra al palacio vacío con la cámara aérea (`beginBuildingPalace`), levanta cada sala al llegar (`addBuiltRoom`) y cierra con `finishBuildingPalace` o `failBuildingPalace`. `build.status` siempre sale de `building`:
+
+| Qué pasa | 0 salas | ≥ 1 sala |
+|---|---|---|
+| Error o corte de red | Reintenta una vez sin streaming (salvo 400, 429, 503 y 504); si falla, landing con `build.error` | `cut`: conserva las salas, avisa y la cámara desciende |
+| Silencio: `FIRST_ROOM_TIMEOUT_MS` / `IDLE_TIMEOUT_MS` (75 s) | Aborta; landing con «Aris tardó demasiado» | Aborta; `cut` |
+| Botón de la intro | «Cancelar» (Esc): `exitToLanding` | «Saltar» (Espacio, Enter, Esc): vista normal; siguen llegando salas |
+
+- El resumen de archivos largos y el reintento sin streaming tienen su propio plazo (`WHOLE_REQUEST_TIMEOUT_MS`, 120 s). Los plazos del servidor son menores, así que normalmente avisa él primero ([servidor.md](./servidor.md) §1).
+- Con `prefers-reduced-motion` no hay vuelo, pero «Cancelar» aparece igual.
+- Cancelar o fallar sin salas devuelve el palacio anterior con su progreso y sus apuntes.
+- Una línea NDJSON dañada se salta, porque `done` trae el museo entero; un `done` inválido cuenta como corte. Una sala que no se puede ubicar se omite sin parar las demás.
+
 La memoria por concepto vive **aparte**, en `memory/store.ts` (clave `mus3o-memory-v1`), para no mezclarla con el contenido. Ver [memoria-y-examen.md](./memoria-y-examen.md).
 
 ## 4. Palacio: layout (`palace/layout.ts`)

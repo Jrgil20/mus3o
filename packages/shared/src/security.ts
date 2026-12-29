@@ -1,3 +1,4 @@
+import { relaxMuseumMode } from "./dsl";
 import { LIMITS, type Museum, type Piece, type Room, type Part } from "./schema";
 
 /** Caracteres de control ASCII no imprimibles (excepto \t y \n). */
@@ -174,18 +175,38 @@ export function repairAndSanitizePiece(piece: Piece): Piece {
   };
 }
 
+/** Traduce el grafo a los ids ya saneados; descarta aristas a salas inexistentes, a sí mismas o repetidas. */
+function remapGraph(graph: NonNullable<Museum["graph"]>, ids: Map<string, string>): NonNullable<Museum["graph"]> {
+  const seen = new Set<string>();
+  const edges = graph.edges.flatMap((e) => {
+    const from = ids.get(e.from);
+    const to = ids.get(e.to);
+    const key = `${from}>${to}:${e.kind}`;
+    if (!from || !to || from === to || seen.has(key)) return [];
+    seen.add(key);
+    return [{ ...e, from, to }];
+  });
+  return { ...graph, start: ids.get(graph.start) ?? [...ids.values()][0] ?? graph.start, edges };
+}
+
 /**
  * Valida y repara deterministamente la estructura completa de un Museum:
  * - Desinfecta títulos y descripciones de salas y piezas.
- * - Asegura slugs y IDs únicos no vacíos.
+ * - Asegura slugs y IDs únicos no vacíos, y actualiza el grafo con los ids de sala que cambien.
  * - Garantiza que el número de salas y piezas respete los límites de render.
  */
 export function repairAndSanitizeMuseum(museum: Museum): Museum {
-  const cleanTitle = sanitizeDisplayText(museum.title, 120) || "Museo de la Memoria";
+  const cleanTitle = sanitizeDisplayText(museum.title, LIMITS.maxTitle) || "Museo de la Memoria";
   const usedPieceIds = new Set<string>();
+  const usedRoomIds = new Set<string>();
+  const newRoomId = new Map<string, string>();
 
   const rooms: Room[] = (museum.rooms || []).slice(0, LIMITS.maxRooms).map((room, rIdx) => {
-    const roomId = (room.id || `sala-${rIdx + 1}`).toLowerCase().replace(/[^a-z0-9-_]/g, "") || `sala-${rIdx + 1}`;
+    const baseId = (room.id || `sala-${rIdx + 1}`).toLowerCase().replace(/[^a-z0-9-_]/g, "") || `sala-${rIdx + 1}`;
+    let roomId = baseId;
+    for (let n = 2; usedRoomIds.has(roomId); n++) roomId = `${baseId}-${n}`;
+    usedRoomIds.add(roomId);
+    if (!newRoomId.has(room.id)) newRoomId.set(room.id, roomId);
     const cleanRoomName = sanitizeDisplayText(room.name, 80) || `Sala ${rIdx + 1}`;
     const cleanRoomDesc = sanitizeDisplayText(room.description, 300) || "";
 
@@ -220,9 +241,10 @@ export function repairAndSanitizeMuseum(museum: Museum): Museum {
     };
   });
 
-  return {
+  return relaxMuseumMode({
     ...museum,
     title: cleanTitle,
     rooms,
-  };
+    ...(museum.graph ? { graph: remapGraph(museum.graph, newRoomId) } : {}),
+  });
 }

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { LIMITS, type Museum, type Piece, type Room } from '@mus3o/shared'
+import { LIMITS, MuseumSchema, type Museum, type Piece, type Room } from '@mus3o/shared'
 import { newBuildSession } from '../build/session'
 import { introState, resetIntroForTests, useIntro } from '../intro/store'
 import { floorKey } from '../intro/timeline'
@@ -247,6 +247,49 @@ describe('building store actions', () => {
     state().exitToLanding()
     expect(introState.mode).toBe('fixed')
     state().enterPalace(final())
+    expect(state().build.status).toBe('idle')
+  })
+
+  it('un palacio cortado sigue siendo válido al recargar (título largo, grafo en árbol)', () => {
+    state().beginBuildingPalace({ title: 't'.repeat(200) })
+    state().setBuildTitle('u'.repeat(200))
+    state().addBuiltRoom(room('a'))
+    state().addBuiltRoom(room('b'), [{ from: 'a', to: 'b', kind: 'related' }])
+    state().addBuiltRoom(room('c'), [{ from: 'a', to: 'c', kind: 'related' }])
+    state().failBuildingPalace('x')
+    expect(MuseumSchema.safeParse(state().palace).success).toBe(true)
+  })
+
+  it('ignora aristas hacia salas que no han llegado', () => {
+    state().beginBuildingPalace({ title: 'T' })
+    state().addBuiltRoom(room('a'))
+    state().addBuiltRoom(room('b'), [{ from: 'fantasma', to: 'b', kind: 'next' }])
+    expect(state().palace?.graph?.edges).toEqual([{ from: 'a', to: 'b', kind: 'next' }])
+  })
+
+  it('un museo final sin una sala ya levantada no la hace desaparecer', () => {
+    state().beginBuildingPalace({ title: 'T' })
+    for (const id of ['a', 'b', 'c', 'd']) state().addBuiltRoom(room(id))
+    state().finishBuildingPalace(final())
+    expect(state().palace?.rooms.map((r) => r.id)).toEqual(['a', 'b', 'c', 'd'])
+    expect(MuseumSchema.safeParse(state().palace).success).toBe(true)
+  })
+
+  it('cancelar sin salas devuelve el palacio anterior con su progreso y sus apuntes', () => {
+    state().enterPalace(final(), 'apuntes de antes')
+    useStore.setState({ memorized: { a1: true }, roomKeys: { a: true } })
+    state().exitToLanding()
+    state().beginBuildingPalace({ title: 'T', sourceText: 'otros' })
+    state().exitToLanding()
+    expect(state()).toMatchObject({ sourceText: 'apuntes de antes', memorized: { a1: true }, roomKeys: { a: true } })
+  })
+
+  it('entrar a otro palacio en plena construcción corta la conexión y la intro', () => {
+    state().beginBuildingPalace({ title: 'T' })
+    const live = newBuildSession()
+    state().enterPalace(final())
+    expect(live.signal.aborted).toBe(true)
+    expect(introState.mode).toBe('fixed')
     expect(state().build.status).toBe('idle')
   })
 })

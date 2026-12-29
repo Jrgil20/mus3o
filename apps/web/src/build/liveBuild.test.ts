@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Museum, MuseumStreamEvent, Room } from '@mus3o/shared'
 
 vi.hoisted(() => {
@@ -29,9 +29,9 @@ vi.mock('../lib/api', async (importOriginal) => ({
 vi.mock('../lib/images', () => ({ prefetchRoomImages: (room: Room) => void prefetched.push(room.id), resetMainImages: () => {} }))
 
 import { ApiError } from '../lib/api'
-import { resetIntroForTests } from '../intro/store'
+import { introState, resetIntroForTests, useIntro } from '../intro/store'
 import { IDLE_BUILD, useStore } from '../store'
-import { startLiveBuild, type LiveBuildRequest } from './liveBuild'
+import { FIRST_ROOM_TIMEOUT_MS, IDLE_TIMEOUT_MS, startLiveBuild, WHOLE_REQUEST_TIMEOUT_MS, type LiveBuildRequest } from './liveBuild'
 
 const room = (id: string): Room => ({
   id,
@@ -211,5 +211,96 @@ describe('startLiveBuild', () => {
     expect(state().screen).toBe('landing')
     expect(state().build.status === 'idle' || state().build.status === 'cut').toBe(true)
     expect(state().palace?.rooms.length).toBeLessThanOrEqual(1)
+  })
+})
+
+describe('startLiveBuild: nunca se queda esperando', () => {
+  /** Entrega `list` y calla para siempre, sin atender el abort. */
+  const mute = (list: MuseumStreamEvent[], seen: { signal?: AbortSignal } = {}) =>
+    async function* (_text: string, signal?: AbortSignal): AsyncGenerator<MuseumStreamEvent> {
+      seen.signal = signal
+      yield* list
+      await new Promise(() => {})
+    }
+  const settled = () => {
+    expect(state().build.status).not.toBe('building')
+    expect(useIntro.getState().building).toBe(false)
+  }
+
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('sin primera sala: aborta, vuelve a la landing con el error y no repite la espera sin streaming', async () => {
+    const seen: { signal?: AbortSignal } = {}
+    api.generateMuseumStream.mockImplementation(mute([{ type: 'meta', title: 'T' }], seen))
+    const run = startLiveBuild(text('Volcanes'))
+    await vi.advanceTimersByTimeAsync(FIRST_ROOM_TIMEOUT_MS - 1)
+    expect(state().build.status).toBe('building')
+    await vi.advanceTimersByTimeAsync(1)
+    await run
+    expect(seen.signal?.aborted).toBe(true)
+    expect(api.generateMuseum).not.toHaveBeenCalled()
+    expect(state().screen).toBe('landing')
+    expect(state().build.error).toContain('tardó demasiado')
+    expect(introState.active).toBe(false)
+    settled()
+  })
+
+  it('mudo tras la primera sala: conserva lo construido, avisa y programa el descenso', async () => {
+    api.generateMuseumStream.mockImplementation(mute([{ type: 'room', room: room('a') }]))
+    const run = startLiveBuild(text('Volcanes'))
+    await vi.advanceTimersByTimeAsync(IDLE_TIMEOUT_MS)
+    await run
+    expect(state().screen).toBe('palace')
+    expect(state().build).toMatchObject({ status: 'cut', rooms: 1 })
+    expect(Number.isFinite(introState.timeline!.total)).toBe(true)
+    settled()
+  })
+
+  it('la generación de respaldo sin streaming también tiene plazo', async () => {
+    api.generateMuseumStream.mockImplementation(() => events([new ApiError('boom', 502)]))
+    api.generateMuseum.mockImplementation(() => new Promise(() => {}))
+    const run = startLiveBuild(text('Volcanes'))
+    await vi.advanceTimersByTimeAsync(WHOLE_REQUEST_TIMEOUT_MS)
+    await run
+    expect(state().screen).toBe('landing')
+    settled()
+  })
+
+  it('cancelar con 0 salas y el servidor mudo: termina al momento, también con movimiento reducido', async () => {
+    for (const reduce of [false, true]) {
+      Object.assign(window, { matchMedia: () => ({ matches: reduce }) })
+      api.generateMuseumStream.mockImplementation(mute([]))
+      const run = startLiveBuild(text('Volcanes'))
+      await vi.advanceTimersByTimeAsync(10)
+      expect(useIntro.getState()).toMatchObject({ phase: 'playing', reduced: reduce, arrived: 0 })
+      state().exitToLanding()
+      await run
+      expect(state().screen).toBe('landing')
+      expect(state().build.error).toBeNull()
+      expect(useIntro.getState().phase).toBe('done')
+      settled()
+    }
+    Object.assign(window, { matchMedia: undefined })
+  })
+
+  it('una sala que no se puede ubicar se omite y el resto sigue', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const broken = { ...room('x'), pieces: null } as unknown as Room
+    api.generateMuseumStream.mockImplementation(() => events([{ type: 'room', room: broken }, { type: 'room', room: room('a') }, { type: 'done', museum: museum() }]))
+    await startLiveBuild(text('Volcanes'))
+    expect(state().build.status).toBe('done')
+    expect(state().palace?.rooms.map((r) => r.id)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('un `done` que rompe el cierre conserva las salas y avisa', async () => {
+    const broken = { ...museum(), rooms: null } as unknown as Museum
+    api.generateMuseumStream.mockImplementation(() => events([{ type: 'room', room: room('a') }, { type: 'done', museum: broken }]))
+    await startLiveBuild(text('Volcanes'))
+    expect(state().build).toMatchObject({ status: 'cut', rooms: 1 })
+    settled()
   })
 })

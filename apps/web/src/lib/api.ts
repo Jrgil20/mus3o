@@ -48,7 +48,9 @@ export function describeAiError(status?: number): string {
     ? "Aris no está disponible ahora. Puedes usar «Construir offline»."
     : status === 429
       ? "Demasiadas solicitudes. Intenta en un minuto."
-      : "Aris no pudo generar el museo. Intenta de nuevo o usa «Construir offline».";
+      : status === 504
+        ? "Aris tardó demasiado en responder. Intenta de nuevo o usa «Construir offline»."
+        : "Aris no pudo generar el museo. Intenta de nuevo o usa «Construir offline».";
 }
 
 /** Parte un flujo de texto en líneas completas; lo que queda sin salto de línea espera al siguiente trozo. */
@@ -69,17 +71,22 @@ export function createLineSplitter() {
   };
 }
 
-function parseStreamLine(line: string): MuseumStreamEvent {
+/**
+ * Un evento, o null si la línea no sirve: una línea dañada a mitad no tumba el flujo, porque `done` trae el museo
+ * entero y, si no llega, el corte se avisa igual. Solo un `done` inválido es un fallo: después no llega nada más.
+ */
+function parseStreamLine(line: string): MuseumStreamEvent | null {
   let json: unknown;
   try {
     json = JSON.parse(line);
   } catch {
-    throw new ApiError("Respuesta de Aris inválida", 502);
+    return null;
   }
   // Cada evento se valida igual que cualquier entrada externa.
   const parsed = MuseumStreamEventSchema.safeParse(json);
-  if (!parsed.success) throw new ApiError("Aris devolvió un museo inválido", 502);
-  return parsed.data;
+  if (parsed.success) return parsed.data;
+  if ((json as { type?: unknown } | null)?.type === "done") throw new ApiError("Aris devolvió un museo inválido", 502);
+  return null;
 }
 
 /**
@@ -105,9 +112,10 @@ async function* streamMuseum(body: unknown, signal?: AbortSignal): AsyncGenerato
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      const lines = done ? splitter.flush() : splitter.push(decoder.decode(value, { stream: true }));
+      const lines = done ? [...splitter.push(decoder.decode()), ...splitter.flush()] : splitter.push(decoder.decode(value, { stream: true }));
       for (const line of lines) {
         const event = parseStreamLine(line);
+        if (!event) continue;
         yield event;
         if (event.type === "done" || event.type === "error") {
           ended = true;

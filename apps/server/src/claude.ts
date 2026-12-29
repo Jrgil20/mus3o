@@ -5,6 +5,7 @@ import {
   findImageAssignmentIssues,
   LIMITS,
   ImprovePromptResponseSchema,
+  hasDslContent,
   MuseumSchema,
   parseMus3oDSL,
   repairAndSanitizeMuseum,
@@ -63,13 +64,16 @@ const stripFence = (raw: string) => raw.replace(/^```(?:json|dsl)?\s*/i, "").rep
 
 function parseMuseum(raw: string): Museum {
   // Las citas largas se recortan antes de validar y la salida se desinfecta deterministamente.
-  const parsed = MuseumSchema.parse(sanitizeRawSources(JSON.parse(stripFence(raw))));
+  // El modelo a veces rodea el JSON con una frase: se toma del primer `{` al último `}`.
+  const text = stripFence(raw);
+  const [open, close] = [text.indexOf("{"), text.lastIndexOf("}")];
+  const parsed = MuseumSchema.parse(sanitizeRawSources(JSON.parse(close > open ? text.slice(open, close + 1) : text)));
   return repairAndSanitizeMuseum(parsed);
 }
 
 export function parseAdaptiveMuseum(raw: string, topic?: string): Museum {
   const stripped = stripFence(raw);
-  if (stripped.includes("ROOM:") || stripped.startsWith("ROOM:")) {
+  if (hasDslContent(stripped)) {
     return repairAndSanitizeMuseum(parseMus3oDSL(stripped, { title: topic }));
   }
   return parseMuseum(raw);
@@ -202,7 +206,7 @@ export async function generateMuseum(input: GenerateInput): Promise<Museum> {
     // Con apuntes un mock no sirve: el cliente cae a su parser local.
     if ("notes" in input) throw new AiUnavailableError("IA no configurada");
     console.warn("ANTHROPIC_API_KEY no definida: devolviendo mus3o mock");
-    return enrichMuseum({ ...sampleMuseum, title: input.topic });
+    return enrichMuseum({ ...sampleMuseum, title: input.topic.slice(0, LIMITS.maxTitle) });
   }
   const isNotes = "notes" in input;
   const content = isNotes ? dslNotesPrompt(input.notes) : dslUserPrompt(input.topic);
@@ -265,6 +269,8 @@ export function buildFlowContent(request: GenerateMuseumRequest, format: "json" 
 /** Salida DSL del flujo completo: valida el formato y las imágenes asignadas contra el request. */
 export function parseFlowDsl(raw: string, request: GenerateMuseumRequest): Museum {
   const imageIds = request.images.map((i) => i.id);
+  // Sin salas ni piezas el parser devolvería el museo de relleno: mejor fallar y que se reintente.
+  if (!hasDslContent(raw)) throw new Error("la respuesta no tiene líneas ROOM ni PIECE");
   const museum = repairAndSanitizeMuseum(parseMus3oDSL(stripFence(raw), { mode: request.mode, imageIds }));
   const issues = findImageAssignmentIssues(museum, imageIds);
   if (issues.length > 0) throw new Error(issues.join("; "));

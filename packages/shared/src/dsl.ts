@@ -62,6 +62,11 @@ const GLYPH_MAP: Record<string, Glyph> = {
 
 const LINE_TAG = /^[\s>*•\d.)\-\[\]xX]*\**(ROOM|PIECE|TITLE|PERIOD|QUIZ|IMAGE|DIO|D_PROP)\**\s*(?::|：|-(?=\s)|\|)\s*\**/i;
 
+/** La etiqueta de una línea siempre está al principio: mirar solo ahí evita que una línea gigante de adornos cuelgue la regex. */
+const TAG_WINDOW = 200;
+
+const MAX_ID_CHARS = 60;
+
 const HEX_REGEX = /^#[0-9a-fA-F]{3,8}$/;
 
 function sanitizeHex(raw: string | undefined, fallback: string): string {
@@ -75,6 +80,7 @@ function sanitizeSlug(raw: string, fallback: string): string {
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9_-]+/g, "-")
+    .slice(0, MAX_ID_CHARS)
     .replace(/^-+|-+$/g, "");
   return clean.length > 0 ? clean : fallback;
 }
@@ -107,6 +113,18 @@ export interface ParseDslOptions {
   imageIds?: string[];
   /** Recibe los ids de sala que el modelo marcó como "diorama" (octavo campo de ROOM). */
   onDioramaRooms?: (roomIds: string[]) => void;
+  /** Si falta contenido obligatorio del modo (quiz, period), cambia de modo en vez de lanzar. Para el streaming, que no reintenta. */
+  lenient?: boolean;
+}
+
+/**
+ * Un modo cuyo contenido obligatorio no llegó pasa al modo equivalente sin ese requisito: `quiz` → `exploration`
+ * (mismo árbol) y `biography` → `education` (misma cadena). Las salas y el grafo no cambian.
+ */
+export function relaxMuseumMode<T extends Pick<Museum, "mode" | "rooms">>(museum: T): T {
+  if (museum.mode === "quiz" && museum.rooms.some((r) => r.pieces.some((p) => !p.quiz))) return { ...museum, mode: "exploration" };
+  if (museum.mode === "biography" && museum.rooms.some((r) => !r.period)) return { ...museum, mode: "education" };
+  return museum;
 }
 
 /**
@@ -121,9 +139,10 @@ function buildGraph(rooms: Array<Room & { requires?: string[]; related?: string[
   const index = new Map(rooms.map((r, i) => [r.id, i]));
   const edges: Array<{ from: string; to: string; kind: "next" | "prerequisite" | "related" }> = [];
   const keys = new Set<string>();
-  const add = (from: string, to: string, kind: "next" | "prerequisite" | "related") => {
+  // `reserve`: cupo que se guarda para las aristas que mantienen alcanzable cada sala.
+  const add = (from: string, to: string, kind: "next" | "prerequisite" | "related", reserve = 0) => {
     const key = `${from}->${to}:${kind}`;
-    if (from === to || !ids.has(from) || !ids.has(to) || keys.has(key) || edges.length >= MAX_EDGES) return;
+    if (from === to || !ids.has(from) || !ids.has(to) || keys.has(key) || edges.length >= MAX_EDGES - reserve) return;
     keys.add(key);
     edges.push({ from, to, kind });
   };
@@ -136,11 +155,11 @@ function buildGraph(rooms: Array<Room & { requires?: string[]; related?: string[
   } else if (mode === "education") {
     rooms.slice(1).forEach((room, i) => {
       const reqs = earlier(room, i + 1);
-      (reqs.length > 0 ? reqs : [rooms[i].id]).forEach((q) => add(q, room.id, "prerequisite"));
+      (reqs.length > 0 ? reqs : [rooms[i].id]).forEach((q, k) => add(q, room.id, "prerequisite", k === 0 ? 0 : rooms.length - 2 - i));
     });
   } else {
     // Comportamiento original (sin modo): prerrequisitos primero y luego la cadena.
-    rooms.forEach((r) => r.requires?.forEach((q) => add(q, r.id, "prerequisite")));
+    rooms.forEach((r) => r.requires?.forEach((q) => add(q, r.id, "prerequisite", rooms.length - 1)));
     rooms.slice(0, -1).forEach((r, i) => add(r.id, rooms[i + 1].id, "next"));
   }
   // Conexiones transversales declaradas por la IA (no alteran la alcanzabilidad ni crean ciclos dirigidos).
@@ -157,10 +176,18 @@ export type DslLineKind = "ROOM" | "PIECE" | "TITLE" | "PERIOD" | "QUIZ" | "IMAG
 export function classifyDslLine(trimmed: string): { kind?: DslLineKind; body: string } {
   // ：→: y ｜→| tienen el mismo largo, así que el índice de la etiqueta vale también sobre el texto original.
   // Solo se normaliza el cuerpo para las barras; los dos puntos de ancho completo del contenido se respetan.
-  const normalized = trimmed.replace(/：/g, ":").replace(/｜/g, "|");
+  const normalized = trimmed.slice(0, TAG_WINDOW).replace(/：/g, ":").replace(/｜/g, "|");
   const tag = LINE_TAG.exec(normalized);
   if (!tag) return { body: "" };
   return { kind: tag[1].toUpperCase() as DslLineKind, body: trimmed.slice(tag[0].length).replace(/｜/g, "|").trim() };
+}
+
+/** ¿Hay al menos una línea ROOM o PIECE? Sin ellas `finish()` solo puede devolver el museo de relleno. */
+export function hasDslContent(raw: string): boolean {
+  return raw.split(/\r?\n/).some((line) => {
+    const { kind } = classifyDslLine(line.trim());
+    return kind === "ROOM" || kind === "PIECE";
+  });
 }
 
 const DEFAULT_PALETTE = { primary: "#3b82f6", fogColor: "#0f172a" };
@@ -399,6 +426,21 @@ class DslAccumulator {
     room.dioramaDirectives = DioramaDirectivesSchema.parse({ ...current, props: [...current.props, prop.data] });
   }
 
+  /** ¿La última línea, sin salto de línea, es una sala o una pieza cortada a la mitad? (nunca lo es si es lo único que hay) */
+  isCutTail(line: string): boolean {
+    const { kind, body } = classifyDslLine(line.trim());
+    if (kind === "ROOM") return this.rooms.length > 0;
+    if (kind !== "PIECE" || !this.current) return false;
+    return body.split("|").length < 3 && (this.current.pieces.length > 0 || this.rooms.length > 1);
+  }
+
+  /** Quita la última sala si se quedó sin piezas y hay otras. */
+  dropEmptyTail(): void {
+    if (!this.current || this.current.pieces.length > 0 || this.rooms.length < 2) return;
+    this.rooms.splice(this.rooms.indexOf(this.current), 1);
+    this.current = null;
+  }
+
   /** Rellenos, grafo y validación final. */
   finish(): Museum {
     const rooms = this.rooms;
@@ -433,7 +475,7 @@ class DslAccumulator {
     const graph = buildGraph(rooms, this.options.mode);
 
     const museumPayload = {
-      title: this.options.title || this.docTitle || rooms[0].name || "Museo de la Memoria",
+      title: (this.options.title || this.docTitle || rooms[0].name || "Museo de la Memoria").slice(0, LIMITS.maxTitle),
       theme: {
         palette: [rooms[0].palette?.primary || "#3b82f6", rooms[0].palette?.fogColor || "#0f172a"],
         ambience: rooms[0].theme || "cathedral",
@@ -446,7 +488,7 @@ class DslAccumulator {
       graph,
     };
 
-    return MuseumSchema.parse(museumPayload);
+    return MuseumSchema.parse(this.options.lenient ? relaxMuseumMode(museumPayload) : museumPayload);
   }
 }
 
@@ -507,11 +549,16 @@ export class Mus3oDslStream {
     return done;
   }
 
-  /** Cierra el texto: procesa la línea pendiente y la última sala. */
-  end(): DslRoom[] {
+  /**
+   * Cierra el texto: procesa la línea pendiente y la última sala. Con `dropIncomplete` descarta lo que quedó a
+   * medias por un corte (última línea incompleta, última sala sin piezas) en vez de rellenarlo.
+   */
+  end({ dropIncomplete = false } = {}): DslRoom[] {
     const done: DslRoom[] = [];
+    if (dropIncomplete && this.acc.isCutTail(this.buffer)) this.buffer = "";
     if (this.buffer) this.feed(this.buffer, done);
     this.buffer = "";
+    if (dropIncomplete && this.acc.current && !this.emitted.has(this.acc.current)) this.acc.dropEmptyTail();
     this.flushCurrent(done);
     return done;
   }

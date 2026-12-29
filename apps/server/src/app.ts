@@ -19,7 +19,7 @@ import {
   type MuseumStreamEvent,
 } from "@mus3o/shared";
 import { AiUnavailableError, currentTextStreamer, digestSources, enrichMuseum, flowStreamable, generateFlowMuseum, generateMuseum, improvePrompt, type GenerateInput } from "./claude";
-import { generateThenReplay, isFlowInput, replayMuseum, streamNewMuseum, type StreamInput } from "./stream";
+import { GENERATION_ERROR, generateThenReplay, isFlowInput, replayMuseum, streamNewMuseum, type StreamInput } from "./stream";
 import { imageRouter } from "./images";
 import { infoRouter } from "./info";
 import { ttsRouter } from "./tts";
@@ -235,35 +235,51 @@ app.post("/api/generate-museum/stream", async (req, res) => {
   const controller = new AbortController();
   const hasKey = !!process.env.ANTHROPIC_API_KEY;
   const delayMs = replayDelayMs();
+  // Si el cliente se va, se corta la conexión con el modelo para no seguir gastando tokens.
+  res.on("close", () => {
+    if (!res.writableFinished) controller.abort();
+  });
 
   let events: AsyncGenerator<MuseumStreamEvent>;
   let cacheResult = false;
-  const cached = await getCached(key);
+  let cached: Museum | undefined;
+  let hasSlot = false;
+  try {
+    cached = await getCached(key);
+    // El cupo solo se gasta si de verdad se va a generar.
+    if (!cached && (hasKey || !(isFlowInput(input) || "notes" in input))) hasSlot = await takeDailySlot();
+  } catch (err) {
+    // Express 4 no captura rechazos de un handler async: sin esto la petición quedaría colgada.
+    console.error(`generate-museum/stream falló antes de empezar: ${(err as Error).name}`);
+    res.status(502).json({ error: GENERATION_ERROR });
+    return;
+  }
   if (cached) {
     events = replayMuseum(cached, { signal: controller.signal, delayMs });
   } else if (!hasKey && (isFlowInput(input) || "notes" in input)) {
     // Con apuntes o archivos un mock no sirve: el cliente cae a su parser local.
     res.status(503).json({ error: "IA no configurada" });
     return;
-  } else if (!(await takeDailySlot())) {
+  } else if (!hasSlot) {
     res.status(429).json({ error: "Se alcanzó el tope diario de generaciones", fallback: "placeholder" });
     return;
   } else if (!hasKey) {
     console.warn("ANTHROPIC_API_KEY no definida: devolviendo mus3o mock");
-    events = replayMuseum(enrichMuseum({ ...sampleMuseum, title: (input as { topic: string }).topic }), { signal: controller.signal, delayMs });
+    events = replayMuseum(enrichMuseum({ ...sampleMuseum, title: (input as { topic: string }).topic.slice(0, LIMITS.maxTitle) }), { signal: controller.signal, delayMs });
   } else if (isFlowInput(input) && !flowStreamable()) {
     // FLOW_FORMAT=json no se puede leer por partes: se genera entero y se reproduce sala a sala.
     cacheResult = true;
     events = generateThenReplay(() => generateFlowMuseum(input), { signal: controller.signal, delayMs });
   } else {
     cacheResult = true;
-    events = streamNewMuseum(input as StreamInput, { streamText: currentTextStreamer(), signal: controller.signal });
+    events = streamNewMuseum(input as StreamInput, {
+      streamText: currentTextStreamer(),
+      signal: controller.signal,
+      // Un museo cerrado sin sus modelos 3D se entrega, pero no se guarda: la próxima vez se intenta completo.
+      onDegraded: () => (cacheResult = false),
+    });
   }
 
-  // Si el cliente se va, se corta la conexión con el modelo para no seguir gastando tokens.
-  res.on("close", () => {
-    if (!res.writableFinished) controller.abort();
-  });
   res.status(200);
   res.setHeader("Content-Type", `${NDJSON_CONTENT_TYPE}; charset=utf-8`);
   res.setHeader("Cache-Control", "no-cache, no-transform");
@@ -273,14 +289,18 @@ app.post("/api/generate-museum/stream", async (req, res) => {
   try {
     for await (const event of events) {
       if (controller.signal.aborted || res.destroyed) break;
-      if (event.type === "done" && cacheResult) setCached(key, event.museum);
+      if (event.type === "done" && cacheResult) void setCached(key, event.museum).catch(() => undefined);
       const flushed = res.write(JSON.stringify(event) + "\n");
       (res as unknown as { flush?: () => void }).flush?.();
-      if (!flushed) await new Promise<void>((resolve) => {
+      if (!flushed && !res.destroyed) await new Promise<void>((resolve) => {
         res.once("drain", resolve);
         res.once("close", resolve);
       });
     }
+  } catch (err) {
+    // Los generadores no lanzan; esto cubre un fallo al escribir o serializar.
+    console.error(`generate-museum/stream falló al emitir: ${(err as Error).name}`);
+    if (!res.destroyed) res.write(JSON.stringify({ type: "error", message: GENERATION_ERROR, status: 502 }) + "\n");
   } finally {
     // Cierra el generador (y con él la conexión con el modelo) si se salió antes de tiempo.
     await events.return(undefined).catch(() => undefined);

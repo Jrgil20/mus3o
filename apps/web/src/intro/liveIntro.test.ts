@@ -5,6 +5,7 @@ import { buildAerialPose, buildDescentPose, frameOf, stepFrame } from './IntroCa
 import {
   abortIntro,
   beginBuildIntro,
+  introKeyAction,
   introBuildDone,
   introRoomArrived,
   introState,
@@ -177,6 +178,25 @@ describe('live intro store', () => {
     expect(introState.mode).toBe('fixed')
     expect(introState.popin).toBe(false)
     expect(introState.active).toBe(false)
+  })
+})
+
+describe('teclas durante la construcción', () => {
+  it('con 0 salas solo Esc cancela; con salas, cualquiera de las teclas salta', () => {
+    const empty = { building: true, arrived: 0 }
+    expect(introKeyAction('Escape', empty)).toBe('cancel')
+    expect(introKeyAction('Space', empty)).toBeNull()
+    expect(introKeyAction('Enter', empty)).toBeNull()
+    for (const ui of [{ building: true, arrived: 1 }, { building: false, arrived: 0 }]) {
+      for (const code of ['Space', 'Enter', 'Escape']) expect(introKeyAction(code, ui)).toBe('skip')
+      expect(introKeyAction('KeyW', ui)).toBeNull()
+    }
+  })
+
+  it('abortar con movimiento reducido no deja la intro en marcha', () => {
+    beginBuildIntro({ reducedMotion: true })
+    abortIntro()
+    expect(useIntro.getState()).toMatchObject({ phase: 'done', building: false })
   })
 })
 

@@ -37,6 +37,14 @@ Archivos:
 | `GET /api/assets-review?status=` | `pending` \| `approved` \| `rejected` (opcional) | `{ assets: [{ assetId, keywords, title, author, license, score, sourceUrl, status, uses }] }` | **Solo curaduría**: 404 salvo `ENABLE_DEBUG_ROUTES=true` |
 | `POST /api/assets-review/:id/:action` | `approve` \| `reject` \| `reset` | La entrada actualizada | Igual que arriba. 400 acción/id inválido; 404 modelo no registrado |
 
+### Stream de generación: contrato y vigilancia (`stream.ts`)
+
+- **Contrato de eventos:** cada sala valida contra `MuseumStreamEventSchema` (la que no, se descarta), no se repite y sus `edges` solo tocan salas ya emitidas. `done` trae todas las salas emitidas con los mismos ids. Tras `done` o `error` no llega nada más, y `streamNewMuseum` nunca lanza.
+- **Plazos** (`STREAM_*_TIMEOUT_MS`, ver §6): si el modelo no completa la primera sala a tiempo, o se queda callado cuando ya hay salas, se aborta su llamada y se emite `error` con `status: 504`. Vale aunque el modelo no atienda el abort.
+- **Cierre:** los modelos 3D también tienen plazo. Si fallan o tardan, `done` sale con el respaldo determinista y ese museo **no** se guarda en caché.
+- **Salida rota:** una sala o pieza cortada al final se descarta (`end({ dropIncomplete: true })`). Texto sin líneas `ROOM`/`PIECE` ni JSON válido es un `error` 502, nunca el museo de relleno. Un quiz sin preguntas pasa a `exploration` y una biografía sin fechas a `education` (`relaxMuseumMode`), con las mismas salas y grafo. Una respuesta de más de 200 000 caracteres deja de leerse.
+- Con `FLOW_FORMAT=json` no hay eventos hasta que termina toda la generación, y el cliente corta a los 75 s: ese formato no es apto para museos grandes en vivo.
+
 ### Respuestas de error
 
 | HTTP | Cuándo | Cuerpo |
@@ -129,6 +137,9 @@ Ver `.env.example`. Solo el servidor lee estas variables (nunca `VITE_*` para se
 | `PORT` | `3001` | Puerto HTTP |
 | `WEB_ORIGIN` | `http://localhost:5173` | Origen permitido por CORS |
 | `MAX_DAILY_GENERATIONS` | `200` | Tope diario de llamadas a Claude |
+| `STREAM_FIRST_ROOM_TIMEOUT_MS` | `60000` | Stream: plazo total para la primera sala |
+| `STREAM_IDLE_TIMEOUT_MS` | `30000` | Stream: silencio máximo del modelo cuando ya hay salas |
+| `STREAM_CLOSE_TIMEOUT_MS` | `60000` | Stream: plazo de los modelos 3D antes de cerrar con el respaldo. Mantén los tres por debajo de los 75 s del cliente |
 | `ENABLE_DEBUG_ROUTES` | (no definida) | `true` habilita `/api/improve-prompt`, `/api/assets-review` y `/api/library` |
 | `LIBRARY_DIR` | `apps/server/seed/library` | Biblioteca propia de modelos (`index.json` + `.glb`); ver «Biblioteca propia» |
 | `LIBRARY_GAPS_FILE` | `.cache/library-gaps.json` (relativo a `apps/server`) | Conteos de cobertura y huecos de la biblioteca; fuera de git |
@@ -159,6 +170,7 @@ Ver `.env.example`. Solo el servidor lee estas variables (nunca `VITE_*` para se
 | `flow.test.ts` | Validación del flujo, reglas de modo y grafo, imágenes asignadas, construcción del contenido |
 | `images.test.ts` | Clasificación, parser de URLs de Wikimedia, LRU, reintentos |
 | `sources.test.ts` | Verificación de citas en el servidor |
+| `streamResilience.test.ts` | Stream con salida cortada, basura, JSON o sin fin; plazos con IA muda; contrato de eventos |
 | `cache.test.ts` | Caché LRU de museos |
 | `digest.test.ts` | Prompt maestro, recorte del temario, ruta `digest-sources` (límites, 503, caché) |
 

@@ -111,6 +111,29 @@ describe('generateMuseumStream', () => {
     await expect(collect(generateMuseumStream('x'))).rejects.toMatchObject({ status: 503, message: 'IA no configurada' })
   })
 
+  it('una línea dañada a mitad se salta: llega el resto y el museo final', async () => {
+    const lines = ndjson(events).split('\n')
+    lines.splice(2, 0, '{"type":"room","room":{"id":', '{"type":"room","room":{"id":5}}', 'null', '{"type":"otro"}')
+    vi.stubGlobal('fetch', vi.fn(async () => streamed(lines.join('\n'))))
+    expect((await collect(generateMuseumStream('x'))).map((e) => e.type)).toEqual(['meta', 'room', 'room', 'done'])
+  })
+
+  it('un `done` inválido o cortado a la mitad falla después de entregar las salas', async () => {
+    for (const tail of ['{"type":"done","museum":{}}\n', '{"type":"done","mus']) {
+      vi.stubGlobal('fetch', vi.fn(async () => streamed(ndjson(events.slice(0, 2)) + tail)))
+      const got: string[] = []
+      await expect((async () => { for await (const e of generateMuseumStream('x')) got.push(e.type) })()).rejects.toMatchObject({ status: 502 })
+      expect(got).toEqual(['meta', 'room'])
+    }
+  })
+
+  it('un carácter UTF-8 partido entre dos trozos se recompone', async () => {
+    const bytes = new TextEncoder().encode(ndjson([{ type: 'meta', title: 'Ñandú 🏛' }, events[3]]))
+    const body = new ReadableStream<Uint8Array>({ start(c) { for (const b of bytes) c.enqueue(new Uint8Array([b])); c.close() } })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body)))
+    expect((await collect(generateMuseumStream('x')))[0]).toEqual({ type: 'meta', title: 'Ñandú 🏛' })
+  })
+
   it('validates every event like any external input', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => streamed(ndjson([{ type: 'room', room: { id: 5 } }]))))
     await expect(collect(generateMuseumStream('x'))).rejects.toBeInstanceOf(ApiError)
@@ -134,6 +157,7 @@ describe('describeAiError', () => {
   it('maps statuses to the same messages as before streaming', () => {
     expect(describeAiError(503)).toContain('Aris no está disponible')
     expect(describeAiError(429)).toContain('Demasiadas')
+    expect(describeAiError(504)).toContain('tardó demasiado')
     expect(describeAiError(502)).toContain('Aris no pudo generar')
     expect(describeAiError()).toContain('Aris no pudo generar')
   })
