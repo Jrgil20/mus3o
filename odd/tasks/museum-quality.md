@@ -1,0 +1,83 @@
+# Calidad y fiabilidad de mus3o (museo)
+
+**Objetivo:** mejorar la calidad y la fiabilidad de mus3o (piezas 3D reconocibles, mundos vivos más ricos, generación dinámica sin crashes ni basura, flujo inicial que no se traba) delegando el trabajo en sesiones de Perplexity Computer (standard = Claude Opus 5.6; high = GPT-6.3 Astra) con un presupuesto acotado de créditos Engineering y uso mínimo del orquestador.
+**Rama:** `feat/museum-quality` (creada desde `feat/share-museums` @ `c0402c0`). Entrega: commits locales por unidad; push/PR quedan a decisión del usuario.
+**Runner:** `npm test -w @mus3o/shared`, `npm test -w @mus3o/server`, `npm test -w @mus3o/web`, `npm run typecheck`. Línea base (2026-12-29): shared 145/145 (7 archivos), server 266/266 (25 archivos), web 884/884 (80 archivos), typecheck limpio en los 4 workspaces.
+
+## Specs
+
+- **S1 — Piezas 3D reconocibles (low-poly está bien, irreconocible no).** Cita del usuario: «las generaciones que a veces me parecen tan meh o esta bien low poly pero tampoco hay que hacer algo irreconocible». Aceptación: el vocabulario controlado de la biblioteca propia entra en el prompt cacheado; hay comando `library gaps` para medir huecos; las recetas deterministas cubren más objetos frecuentes con siluetas reconocibles; tests y docs actualizados.
+- **S2 — El flujo inicial no se pega.** Cita: «un buen flujo al inicio pero tampoco hay que hacer que se pegue». Aceptación: la construcción en vivo (streaming → estado → intro) no puede quedar colgada esperando a la IA ni con la cámara aérea eternamente; hay watchdog/timeout, salida/error limpios y tests deterministas de los casos límite.
+- **S3 — La generación dinámica no crashea ni produce basura.** Cita: «generacion dinamica pero a veces crashea y genera una mierda». Aceptación: el pipeline completo (request → stream del modelo → parser DSL → saneo/enriquecido → eventos → cliente) tolera salida truncada, malformada, duplicada o gigante sin lanzar excepciones sin capturar ni emitir salas/grafo inválidos; hay tests de regresión con streams falsos y la UI muestra error/recuperación, nunca pantalla trabada.
+- **S4 — Mundos vivos más ricos.** Cita: «a que mundos vivo pero aunlgunos son tan basicos que solo tienen un personaje y ya». Aceptación: los dioramas recreados desde la foto (`POST /api/diorama-from-image`) exigen una escena poblada (varios props y tipos, objetivo 8–14 props, entorno y detalles visibles) y un relleno determinista coherente con terreno/paleta corrige escenas demasiado pobres; tests, saneado tolerante y docs actualizados; sin romper privacidad (el cliente no envía conceptos de apuntes).
+- **S5 — Orquestación y presupuesto.** Cita: «usaremos entre standar y hig de perplexity … casi toda la generacion estandar capaz algo del 3d se lo delegas a astra … define un budge realista para completar las tareas asignadas considerando que quiero gastar de perplexity y usarte al minimo». Aceptación: el trabajo lo hacen sesiones de Perplexity standard/high; el orquestador solo planifica, lanza, revisa, verifica y commitea; gasto real medido como diferencia de «Perplexity for Engineering» (`perplexity computer usage --json`); tope total 5,000 créditos; saldo regular (2,417.44) y uso semanal intactos; sin GPU ni automations.
+
+## Tareas
+
+Presupuesto: **tope duro 5,000 créditos Engineering** (~6.3 % de los 79,225.90 restantes al inicio; 4.8 % del total de 105,000). Base medida: `perplexity computer usage --json` el 2026-12-29 18:13 VET → `engineering.credits_used = 25,774.10`, `engineering.credits_left = 79,225.90`, `balance.credits = 2,417.44`, uso semanal 100 % restante. Cada sesión corre en `--device here` (verificado con el ping de calibración: descuenta de Engineering, no del saldo regular) con `-C /home/jr_g/Develop/mus3o`, `--project mus3o`, `--timeout` acotado y `--on-interaction deny`. El gasto real de cada sesión se anota en el `## Log` como delta de `engineering.credits_used` antes/después; `turn.usage` y `session usage` no son fiables.
+
+| ID | Tarea | Specs | Modo / modelo | Tope (cr) | Timeout | Estado | Commit |
+|---|---|---|---|---|---|---|---|
+| T1 | Mundos vivos más ricos (dioramas desde foto) | S4 | **high** (GPT-6.3 Astra) | 800 | 30m | done | `fd497a5` |
+| T2 | Piezas 3D reconocibles: vocabulario de biblioteca, `library gaps`, recetas deterministas | S1 | **standard** (Claude Opus 5.6) | 1,400 | 40m | pending | — |
+| T3 | Generación dinámica y flujo inicial a prueba de fallos (crash/basura/trabado) | S2, S3 | **standard** (Claude Opus 5.6) | 1,600 | 45m | pending | — |
+| T4 | Reserva: revisión, arreglos de regresiones y cierre | S1–S4 | **standard** | 1,200 | 30m | pending | — |
+
+Suma de topes: 800 + 1,400 + 1,600 + 1,200 = **5,000 créditos**. El agente de cada sesión no hace commits ni push: el orquestador revisa el diff, corre los tests, commitea por unidad en `feat/museum-quality` y actualiza este documento. Arranque: solo se lanza la siguiente sesión después de verificar e integrar la anterior; si una sesión se pasa de su tope o el diff no sirve, se detiene (`perplexity computer session stop --yes <id>`) y se re-encuadra con la reserva.
+
+## Log
+
+### L1 — Pedido original del usuario (verbatim)
+
+quiero https://github.com/Jrgil20/mus3o mejorar museo para ello usaremos entre standar y hig de perplexity: Cómo se usa la CLI de Perplexity (lo que uso para la tesis, aplicable a cualquier proyecto):
+Lo esencial
+P=~/.local/bin/perplexity
+
+# 1. Saldo antes
+$P computer usage --non-interactive
+
+# 2. Proyecto (si no existe)
+$P computer projects create "Mi Proyecto"
+$P computer projects list --non-interactive
+
+# 3. Sesión en la nube, no interactiva
+mkdir -p ~/Develop/MiProyecto/sesion1 && cd ~/Develop/MiProyecto/sesion1
+cat > prompt.md   # instrucciones para el agente
+$P computer exec --device cloud --project "Mi Proyecto" -m high --timeout 1h \
+  --attach ./contexto.md \
+  --events-file run.ndjson --output-last-message answer.md \
+  --no-mark-viewed < prompt.md > out.log 2> run.err
+
+# 4. Al terminar: bajar archivos generados y medir gasto
+S=$(grep -oE 'tasks/[0-9a-f-]+' run.err | head -1 | cut -d/ -f2)
+$P computer session assets save "$S" --to . --force
+$P computer usage --non-interactive
+El gasto real es la diferencia de la línea «Perplexity for Engineering» antes/después. session usage devuelve 0/Included y no sirve para medir esto. Todo lo que corras en --device cloud sale de la allowance de Engineering; el saldo regular (2,417.44) y el uso semanal quedan intactos.
+Qué hace que queme más o menos
+- Modo/modelo: light (Sonnet 5.6, barato) < standard (Opus 5.6) < high (GPT-6.3 Astra) < ultra (Fable 5.2, el más caro). En la tesis lo vi: diagnóstico Ultra 810 créditos en una sesión; High corto 149; sesiones Standard largas con mucho código entre 660 y 3,150.
+- Duración/trabajo real: la sesión cobra por lo que el agente hace; un prompt gigante con muchos archivos y horas de autonomía gasta mucho más. --timeout 1h30m/2h es el multiplicador práctico.
+- --resume <sesión> / --fork: continuar o bifurcar una sesión existente sin empezar de cero (mantiene contexto y sigue gastando).
+- computer loop --verify "<comando>" --max-iters 50: el agente itera hasta que el comando pase; quema bastante si el criterio es duro. Tiene --escalate-model ultra tras fallos.
+- --gpu: GPU gestionada de Computer (revisa $P computer gpu status antes; puede ser gasto aparte).
+- automations create: sesiones programadas; útil, pero pueden quemar saldo solas.
+- --skill, --add-dir, --worktree, --incognito, --effort como ajustes. , que no me convence de mus3o? que fue de un hackatoan y lo siento tan roto desde las generaciones que a veces me parecen tan meh o esta bien low poly pero tampoc hayq ue hacer algo irreconozible okay un buen flujo al inicio pero tampoco hayqque hacer que se pegue, ojo generacion dinamica pero a veces crashea y genera una meirda, a que mundos vivo pero aunlgunos son tan basicos que solo tien un personjae y ya, casi oda la generacion estandar capaz algo del 3d se lo delegas a astra, ojo no gastes de tu cuota, orquesta sin gastar mucha cuota que todo lo hga claude y sastra en perplexitti standar y high no necesitas mucho budget me parece define un budge realista para compleatar las tareas aignadass considerando que quiero gastar o de perplexity y usarte al minimo
+
+### L2 — Exploración, línea base y calibración (2026-12-29, orquestador)
+
+- Repo local `~/Develop/mus3o`; rama actual `feat/share-museums` @ `c0402c0` (1 commit sobre `dev` @ `b7c7c12`). GitHub: `Jrgil20/mus3o` público, issues deshabilitadas. Se creó `feat/museum-quality` desde `feat/share-museums` y se ignoró `.local/` en git.
+- Línea base verificada: shared 145/145, server 266/266, web 884/884, `npm run typecheck` limpio.
+- Hallazgos de partida: biblioteca con 146 entradas (126 aprobadas, 20 pending, todas `origin: ai`); sin comando `gaps` ni vocabulario controlado en prompts (fases 2–3 de `docs/plan-biblioteca-modelos.md` pendientes); generación de dioramas desde foto con `MIN_PROPS=3` y `MAX_INSTANCES=160`; streaming en vivo depende de `done` sin watchdog de tiempo; sin `ANTHROPIC_API_KEY` local (la validación con IA real queda para producción).
+- Calibración de facturación: sesión ping `cedf78ca-d3ad-4296-97a6-5818a573881a` en `--device here -m standard` (timeout 2m, `--no-project`): 8.58 créditos de Engineering (25,765.52 → 25,774.10); `balance.credits` y uso semanal sin cambios. Confirmado que `--device here` también descuenta de Engineering.
+- Proyecto Perplexity `mus3o` creado. Presupuesto aprobado por el pedido del usuario: tope duro 5,000 créditos; T1 high/Astra (800), T2 standard (1,400), T3 standard (1,600), T4 reserva (1,200). Se lanza T1.
+- Mirror Engram: pendiente (herramientas Engram no disponibles en esta sesión).
+
+### L3 — Lanzamiento de T1 (18:20 VET)
+
+- Sesión T1 `c659fe97-58a8-4c99-b726-e5d7bd3d7c44` (high / GPT-6.3 Astra, `--device here`, `--project mus3o`, `--timeout 30m`, `--on-interaction deny`, tope 800 cr) lanzada en segundo plano con el prompt `.local/perplexity/t1-dioramas/prompt.md`; salida en `.local/perplexity/t1-dioramas/{run.ndjson,out.log,run.err,answer.md}`.
+
+### L4 — Cierre de T1 (2026-12-29, orquestador)
+
+- Sesión `c659fe97-58a8-4c99-b726-e5d7bd3d7c44` terminó con exit 0. **Gasto real: 311.91 cr** (Engineering 25,774.10 → 26,086.01); quedan 78,913.99 de Engineering. Regular y semanal intactos. Acumulado del proyecto: 320.49 cr (8.58 calibración + 311.91 T1) de 5,000.
+- Revisión: `PHOTO_SYSTEM_PROMPT` pide 8–14 props y 3+ tipos visibles sin inventar; `buildPhotoDiorama` rellena escenas de 1–5 props hasta 6 con escenografía lateral determinista según terreno/luz/paleta/kind (interior: columnas/arcos; microscópico: biología; sin tocar protagonistas ni `pieceId`); corrige el tope de 160 instancias por redondeo; `PROMPT_VERSION = "v2"` con respaldo de semillas `v1` solo para la demo offline; sin cambios de contrato ni de privacidad. Docs actualizadas (`docs/diorama.md`, `docs/servidor.md`).
+- Verificación del orquestador: server 278/278 (25 archivos), shared 145/145 (7), typecheck limpio; web sin cambios (la sesión reportó 884/884). Commit T1: `fd497a5`.
+- Siguiente: T2 (standard, tope 1,400).

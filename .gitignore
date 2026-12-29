@@ -27,3 +27,6 @@ CLAUDE.local.md
 
 # Caché en disco de imágenes de Wikimedia
 .cache/
+
+# Sesiones y presupuesto local de Perplexity
+.local/
