@@ -25,7 +25,7 @@ Presupuesto: **tope duro 5,000 créditos Engineering** (~6.3 % de los 79,225.90 
 | T2 | Piezas 3D reconocibles: vocabulario de biblioteca, `library gaps`, recetas deterministas | S1 | **standard** (Claude Opus 5.6) | 1,400 | 40m | done | `ed731a8` |
 | T3 | Generación dinámica y flujo inicial a prueba de fallos (crash/basura/trabado) | S2, S3 | **standard** (Claude Opus 5.6) | 1,600 | 45m | done | `91b67db` |
 | T4 | Reserva: revisión, arreglos de regresiones y cierre | S1–S4 | **standard** | 1,200 | 30m | no usada | — |
-| T5 | Colisiones robustas (museo, lobby, pasillos, dioramas) | S6 | **standard** (Claude Opus 5.6) | 1,000 | 35m | pending | — |
+| T5 | Colisiones robustas (museo, lobby, pasillos, dioramas) | S6 | **standard** (Claude Opus 5.6) | 1,000 | 35m | done | `8a14e10` |
 | T6 | Aris con movimiento vivo | S7 | **standard** (Claude Opus 5.6) | 900 | 30m | pending | — |
 | T7 | Ocultamiento y rendimiento percibido | S8 | **standard** (Claude Opus 5.6) | 1,000 | 35m | pending | — |
 
@@ -119,3 +119,11 @@ Pedido del usuario (verbatim):
 
 - Continúa la misma rama y el mismo tope de 5,000 créditos (gastados 1,684.92; restan 3,315.08 del tope). Nueva ronda con tres sesiones standard: T5 colisiones (tope 1,000, 35m), T6 Aris (900, 30m), T7 ocultamiento/rendimiento percibido (1,000, 35m); máximo acumulado 4,584.92 y colchón 415.08.
 - Diagnóstico de partida: `moveWithCollisions` compara AABB cuadrados (esquinas invisibles), no hace subpasos ni despenetración (ignora todas las cajas en las que ya está), y en dioramas `dioramaBoxes` resta radio al collider mientras `moveWithCollisions` lo vuelve a sumar; Aris es un holograma con lerp exponencial y bobbing (sin inercia, ladeo ni transición de hombro en arco); las imágenes/modelos/LOD/arranque usan `Suspense fallback={null}` y swaps instantáneos (pop-in) sin placeholders ni fades, y no hay pausa al ocultar la pestaña.
+- **Lanzamiento T5:** sesión `f4282da1-0c2f-4c06-87e4-f683dca3853a` (standard/Opus 5.6, `--device here`, `--project mus3o`, `--timeout 35m`, `--on-interaction deny`, tope 1,000 cr), prompt `.local/perplexity/t5-collisions/prompt.md`. Baseline Engineering antes de T5: 28,132.51 usados / 76,867.49 restantes (incluye actividad de otras sesiones de la cuenta, no solo mus3o; el delta de T5 se mide contra este valor).
+
+### L10 — Cierre de T5 y lanzamiento de T6 (2026-12-29, orquestador)
+
+- Sesión T5 `f4282da1-0c2f-4c06-87e4-f683dca3853a` terminó con exit 0. **Gasto real: 392.61 cr** (Engineering 28,132.51 → 28,525.12). Acumulado del proyecto: **2,077.53 de 5,000**; restan 2,922.47 del tope. El saldo regular y el semanal siguen intactos.
+- Revisión T5: `moveWithCollisions` pasa a círculo (`PLAYER_R` 0.35) contra caja/círculo/`slab` girado con punto más cercano (esquinas redondeadas), subpasos de 0.3 radios, deslizamiento por empuje fuera de cada contacto y despenetración (lado más corto; si dos cajas se empujan, hueco libre más cercano con anillos). `Box` admite `r` y `slab` opcionales; pedestales (r 0.5), centerpieces redondos, logo del lobby (r 0.95) y arcos/nichos diagonales usan su planta real; `w`/`d` quedan como envolvente. Dioramas: `dioramaBoxes` usa radio real + `DIORAMA_PLAYER_R` 0.4 una sola vez; `stepDiorama` desliza por la orilla del agua; VR `validateTeleport` sale del borde si empieza dentro. Tests nuevos `palace/collisions.test.ts` y ampliados; docs actualizadas. Pendientes honestos: jambas del modelo de puerta sin medir (asset binario) y salida instantánea de un collider (salto de cámara de hasta ~0.85 m).
+- Verificación del orquestador: web **922/922** (81 archivos), typecheck limpio; shared/server sin cambios (la sesión reportó 154/154 y 351/351 y build OK). Commit T5: `8a14e10`.
+- **Lanzamiento T6:** sesión de Aris con prompt `.local/perplexity/t6-aris/prompt.md` (standard, timeout 30m, tope 900 cr); baseline Engineering 28,606.21 usados (hay +81.09 de actividad ajena a mus3o en la cuenta entre medio; el delta de T6 se mide contra este valor).
