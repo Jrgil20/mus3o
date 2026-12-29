@@ -171,3 +171,7 @@ Pedido del usuario (verbatim):
 - **Local:** servidor reconstruido y reiniciado en `http://localhost:3001` (`/api/health` OK; bundle `assets/index-DvmP3dUM.js`), pestaña abierta en el navegador del usuario.
 - **Gasto final:** T8 **1,119.23 cr**; ronda 3 **1,119.23 / 1,200** (colchón 80.77); acumulado mus3o **3,733.48 cr**. La línea global de Engineering terminó en 30,742.30 (+232.74 de actividad ajena a mus3o después de T8; no hubo más sesiones nuestras). Saldo regular 2,417.44 y semanal 100 % intactos. No queda ninguna sesión de Perplexity corriendo.
 - **Pendientes honestos:** validación visual/manual en navegador de los ejemplos reformulados, colisiones, Aris y fundidos; la generación con IA real sigue necesitando `ANTHROPIC_API_KEY`; el despliegue de Render tarda en propagar el nuevo `main` (se verificará el enlace de prueba).
+
+### L16 — Verificación del enlace público (2026-12-29, orquestador)
+
+- Tras más de 5 minutos del push a `origin/main`, `https://mus3o.onrender.com/` sigue sirviendo el bundle anterior (`assets/index-BcKlZvLp.js`, uptime continuo): Render no redesplegó automáticamente desde `Jrgil20/mus3o`. `origin/main` sí está en `03da5ca` y el build local del puerto 3001 sí sirve el nuevo (`assets/index-DvmP3dUM.js`). No hay `RENDER_API_KEY` ni CLI de Render en el entorno; para refrescar el enlace público hay que conectar el servicio de Render a `Jrgil20/mus3o` rama `main` o lanzar un Manual Deploy desde el dashboard.
