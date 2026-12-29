@@ -14,7 +14,10 @@ export const DIORAMA_GATE_Z = 13.2
 export type DioramaCollider = { x: number; z: number; r: number }
 export type DioramaField = { isWater(x: number, z: number): boolean; heightAt(x: number, z: number): number }
 
-/** Límites invisibles + obstáculos circulares (árboles, cañones...) como cajas, igual que el movimiento normal. */
+/**
+ * Límites invisibles + obstáculos circulares (árboles, cañones...) con su radio real. El del jugador (`DIORAMA_PLAYER_R`)
+ * lo suma una sola vez el movimiento.
+ */
 export function dioramaBoxes(colliders: readonly DioramaCollider[]): Box[] {
   const B = DIORAMA_BOUND
   return [
@@ -22,8 +25,18 @@ export function dioramaBoxes(colliders: readonly DioramaCollider[]): Box[] {
     { x: 0, z: B + 5 + 0.9, w: 80, d: 10, h: 9 },
     { x: -B - 5, z: 0, w: 10, d: 80, h: 9 },
     { x: B + 5, z: 0, w: 10, d: 80, h: 9 },
-    ...colliders.map((c) => ({ x: c.x, z: c.z, w: c.r * 2 - DIORAMA_PLAYER_R * 1.2, d: c.r * 2 - DIORAMA_PLAYER_R * 1.2, h: 2 })),
+    ...colliders.map((c) => ({ x: c.x, z: c.z, w: c.r * 2, d: c.r * 2, h: 2, r: c.r })),
   ]
+}
+
+/** Un paso dentro del cuadro: obstáculos, límites y agua. En la orilla se desliza por el eje que siga en seco. */
+export function stepDiorama(boxes: readonly Box[], field: Pick<DioramaField, 'isWater'>, x: number, z: number, dx: number, dz: number): { x: number; z: number } {
+  const next = moveWithCollisions(boxes, x, z, dx, dz, DIORAMA_PLAYER_R)
+  if (!field.isWater(next.x, next.z)) return next
+  const alongX = moveWithCollisions(boxes, x, z, dx, 0, DIORAMA_PLAYER_R)
+  if (!field.isWater(alongX.x, alongX.z)) return alongX
+  const alongZ = moveWithCollisions(boxes, x, z, 0, dz, DIORAMA_PLAYER_R)
+  return field.isWater(alongZ.x, alongZ.z) ? { x, z } : alongZ
 }
 
 export type DioramaTeleportCheck = { ok: true; x: number; z: number } | { ok: false; reason: 'far' | 'near' | 'bounds' | 'water' | 'blocked' | 'gate' }
@@ -48,12 +61,13 @@ export function validateDioramaTeleport(
   if (to.z > DIORAMA_GATE_Z - 1.6 && Math.abs(to.x) < 2.2) return { ok: false, reason: 'gate' }
   if (field.isWater(to.x, to.z)) return { ok: false, reason: 'water' }
   const steps = Math.ceil(dist / 0.25)
-  const sx = (to.x - from.x) / steps
-  const sz = (to.z - from.z) / steps
-  let cx = from.x
-  let cz = from.z
+  const start = moveWithCollisions(boxes, from.x, from.z, 0, 0, DIORAMA_PLAYER_R)
+  let cx = start.x
+  let cz = start.z
+  const sx = (to.x - cx) / steps
+  const sz = (to.z - cz) / steps
   for (let i = 0; i < steps; i++) {
-    const n = moveWithCollisions(boxes as Box[], cx, cz, sx, sz)
+    const n = moveWithCollisions(boxes, cx, cz, sx, sz, DIORAMA_PLAYER_R)
     if (Math.abs(n.x - (cx + sx)) > 1e-6 || Math.abs(n.z - (cz + sz)) > 1e-6) return { ok: false, reason: 'blocked' }
     cx = n.x
     cz = n.z

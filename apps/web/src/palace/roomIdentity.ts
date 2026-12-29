@@ -36,11 +36,13 @@ export function pickIdentity(title: string, prev: RoomIdentity | null): RoomIden
   }
 }
 
-// Huella en planta (m) de la caja de colisión de cada elemento. Los arcos y nichos van en diagonal en las
-// esquinas: la caja alineada a los ejes es algo mayor que la pieza, para no dejar pasar por los costados.
+// Huella en planta (m) de cada elemento, alineada a los ejes: reserva su sitio en la sala. Los arcos y nichos van en
+// diagonal en las esquinas, así que chocan con su planta real girada (`SLAB`) y no con las esquinas vacías de la caja.
 const COLUMN_SIZE = 0.9
 const ARCH_SIZE = 1.6
 const NICHE_SIZE = 0.9
+// Ancho y fondo visibles (scene/decorGeometry.ts).
+const SLAB = { arches: { w: 1.9, d: 0.5 }, niches: { w: 1.1, d: 0.45 } }
 // Distancia del centro del elemento al eje del muro (el muro mide 0.4: su cara interior está a 0.2).
 // Con estas distancias el borde del elemento queda a >= 0.7 m de la cara del muro: un cuadro no se tapa.
 const INSET: Record<DecorKind, number> = { columns: 1.4, arches: 1.9, niches: 1.6 }
@@ -51,7 +53,8 @@ const decorHeight = (kind: DecorKind, roomHeight: number) => (kind === 'columns'
 /** Caja de colisión de un elemento sólido de decoración. */
 export function decorBox(kind: DecorKind, it: DecorItem, roomHeight: number): Box {
   const s = kind === 'columns' ? COLUMN_SIZE : kind === 'arches' ? ARCH_SIZE : NICHE_SIZE
-  return { x: it.x, z: it.z, w: s, d: s, h: decorHeight(kind, roomHeight) }
+  const box = { x: it.x, z: it.z, w: s, d: s, h: decorHeight(kind, roomHeight) }
+  return kind === 'columns' ? box : { ...box, slab: { ...SLAB[kind], rot: it.rot } }
 }
 
 const overlaps = (a: Box, b: Box, m: number) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + m && Math.abs(a.z - b.z) < (a.d + b.d) / 2 + m

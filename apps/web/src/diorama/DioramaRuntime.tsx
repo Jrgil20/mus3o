@@ -2,7 +2,7 @@ import { MeshPortalMaterial, Text } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { freeSpotInFront, moveWithCollisions, type PalaceLayout } from '../palace/layout'
+import { freeSpotInFront, type PalaceLayout } from '../palace/layout'
 import { conceptIdSet } from '../palace/conceptIds'
 import { playerPose, useStore } from '../store'
 import { roomPalettes, type Theme } from '../theme'
@@ -14,7 +14,7 @@ import { getDioramaModel } from './model'
 import { RoomEcho } from './RoomEcho'
 import { applyTouchLook, moveAxes } from '../scene/moveInput'
 import { vrRuntime } from '../vr/runtime'
-import { dioramaBoxes, DIORAMA_ORIGIN_XZ } from './walk'
+import { dioramaBoxes, DIORAMA_ORIGIN_XZ, stepDiorama } from './walk'
 
 // El mundo del diorama vive muy lejos del palacio, en el mismo Canvas: así el cambio de
 // mundo es solo mover la cámara y no hay segundo renderer ni recarga.
@@ -305,10 +305,7 @@ export function DioramaRuntime({ layout, theme }: { layout: PalaceLayout; theme:
         dx = (dx / len) * speed
         dz = (dz / len) * speed
         // Límites invisibles + obstáculos circulares (árboles, cañones...) + el agua.
-        const boxes = walkBoxes.current
-        const p = loc.current
-        const next = moveWithCollisions(boxes, p.x, p.z, dx, dz)
-        if (!model.field.isWater(next.x, next.z)) loc.current = next
+        loc.current = stepDiorama(walkBoxes.current, model.field, loc.current.x, loc.current.z, dx, dz)
       }
     }
     const p = loc.current

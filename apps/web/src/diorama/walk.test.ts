@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Vector3 } from 'three'
-import { dioramaBoxes, DIORAMA_BOUND, DIORAMA_ORIGIN_XZ, rigForHead, validateDioramaTeleport } from './walk'
+import { dioramaBoxes, DIORAMA_BOUND, DIORAMA_ORIGIN_XZ, DIORAMA_PLAYER_R, rigForHead, stepDiorama, validateDioramaTeleport } from './walk'
 import { rigOffset, viewerInOffsetSpace, worldFromBase } from '../vr/rig'
 
 const dry = { isWater: () => false }
@@ -31,6 +31,44 @@ describe('teletransporte por mirada dentro del cuadro', () => {
 
   it('no aterriza en la zona del marco de regreso (saldría del cuadro solo)', () => {
     expect(validateDioramaTeleport(boxes, dry, { x: 0, z: 8 }, { x: 0, z: 12 })).toMatchObject({ ok: false, reason: 'gate' })
+  })
+})
+
+describe('caminar dentro del cuadro', () => {
+  const walk = (x: number, z: number, dx: number, dz: number, n: number, field = dry as { isWater(x: number, z: number): boolean }) => {
+    for (let i = 0; i < n; i++) {
+      ;({ x, z } = stepDiorama(boxes, field, x, z, dx, dz))
+      expect(Math.hypot(x - 3, z)).toBeGreaterThan(1 + DIORAMA_PLAYER_R - 1e-5)
+    }
+    return { x, z }
+  }
+
+  it('el obstáculo ocupa su radio más el del jugador, una sola vez y en todas las direcciones', () => {
+    for (let k = 0; k < 12; k++) {
+      const a = (k * Math.PI) / 6
+      const end = walk(3 + Math.cos(a) * 4, Math.sin(a) * 4, -Math.cos(a) * 0.45, -Math.sin(a) * 0.45, 7)
+      expect(Math.hypot(end.x - 3, end.z)).toBeCloseTo(1 + DIORAMA_PLAYER_R, 4)
+    }
+  })
+
+  it('rodea el obstáculo si no va justo al centro', () => {
+    expect(walk(0, 0.3, 0.1, 0, 120).x).toBeGreaterThan(5)
+  })
+
+  it('los límites contienen al jugador corriendo en diagonal', () => {
+    const end = walk(0, 5, -0.4, -0.4, 200)
+    expect(end.x).toBeCloseTo(-DIORAMA_BOUND + DIORAMA_PLAYER_R, 4)
+    expect(end.z).toBeCloseTo(-DIORAMA_BOUND + DIORAMA_PLAYER_R, 4)
+  })
+
+  it('no entra al agua y se desliza por la orilla', () => {
+    const end = walk(-2, 5, -0.1, -0.1, 30, { isWater: (x) => x < -4 })
+    expect(end.x).toBeGreaterThanOrEqual(-4)
+    expect(end.z).toBeCloseTo(2, 4)
+  })
+
+  it('el salto por mirada funciona aunque la cabeza asome sobre un obstáculo', () => {
+    expect(validateDioramaTeleport(boxes, dry, { x: 3, z: 1.2 }, { x: 3, z: 5 })).toEqual({ ok: true, x: 3, z: 5 })
   })
 })
 

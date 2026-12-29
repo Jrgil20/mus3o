@@ -11,7 +11,7 @@ export const RUN = 10.0
  * Avanza la cámara un frame según teclado (WASD/flechas, Shift para correr) o joystick táctil,
  * deslizándose contra los colliders. `forward` llega ya aplanado y normalizado.
  */
-export function stepWalk(camera: Camera, forward: Vector3, keys: Record<string, boolean>, dt: number, colliders: Box[]) {
+export function stepWalk(camera: Camera, forward: Vector3, keys: Record<string, boolean>, dt: number, colliders: readonly Box[]) {
   const { ax, az, running } = moveAxes(keys)
   if (ax === 0 && az === 0) return
   const speed = (running ? RUN : WALK) * dt
@@ -39,7 +39,7 @@ export function doorFillers(room: RoomLayout): Box[] {
 }
 
 // Pedestal del logo en el centro del lobby (donde iba el monumento); cubre también el giro de las letras (1.8 m).
-export const LOGO_PEDESTAL = { w: 1.9, d: 1.9, h: 2 }
+export const LOGO_PEDESTAL = { w: 1.9, d: 1.9, h: 2, r: 0.95 }
 
 /**
  * Colliders del lobby: muros que caen dentro de la sala, el pedestal central del logo y las puertas tapiadas.

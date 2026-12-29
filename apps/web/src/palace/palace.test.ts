@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EXAMPLE_TEXT } from './example'
-import { buildLayout, freeSpotInFront, moveWithCollisions, roomAt } from './layout'
+import { buildLayout, freeSpotInFront, isBlocked, moveWithCollisions, roomAt } from './layout'
 import { answerAliases, isCorrectAnswer, isCorrectAny } from './match'
 import { detectFormat, MAX_INPUT_CHARS, parsePalace } from './parse'
 import { LIMITS, type Graph } from '@mus3o/shared'
@@ -258,7 +258,7 @@ describe('respuestas dictadas', () => {
 
 describe('salir de un cuadro vivo', () => {
   const layout = buildLayout(ok(EXAMPLE_TEXT).palace)
-  const blocked = (x: number, z: number) => layout.colliders.some((b) => Math.abs(x - b.x) < b.w / 2 + 0.35 && Math.abs(z - b.z) < b.d / 2 + 0.35)
+  const blocked = (x: number, z: number) => isBlocked(layout.colliders, x, z)
 
   it('el punto de salida nunca cae dentro de un pedestal ni de la pieza central', () => {
     for (const room of layout.rooms) {
@@ -271,9 +271,12 @@ describe('salir de un cuadro vivo', () => {
     }
   })
 
-  it('si ya está dentro de un pedestal, puede salir caminando', () => {
+  it('si ya está dentro de un pedestal, sale a su borde y sigue caminando', () => {
     const p = layout.rooms[0].pedestals[0]
     const next = moveWithCollisions(layout.colliders, p.x, p.z, 0.1, 0)
-    expect(next).toEqual({ x: p.x + 0.1, z: p.z })
+    // Antes el pedestal se ignoraba y se caminaba por dentro: ahora el primer paso ya deja al jugador fuera.
+    expect(blocked(p.x, p.z)).toBe(true)
+    expect(blocked(next.x, next.z)).toBe(false)
+    expect(Math.hypot(next.x - p.x, next.z - p.z)).toBeLessThan(1)
   })
 })

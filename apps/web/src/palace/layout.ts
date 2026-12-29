@@ -4,7 +4,11 @@ import { angleOfSide, ringAngles, routeStarts } from './route'
 import { emptyGrid, extraGridLinks, placeRoom, planRoomGrid, type Diorama, type Glyph, type GraphEdge, type ImageSearch, type IncrementalGrid, type Museum, type Piece, type MonumentType, type RoomPaletteDescriptor, type RoomTheme } from '@mus3o/shared'
 
 // Todo en metros, plano XZ. Y es la altura.
-export type Box = { x: number; z: number; w: number; d: number; h: number; y?: number }
+/**
+ * Caja alineada a los ejes. Como collider puede afinar su forma en planta: `r` (círculo) o `slab` (rectángulo girado
+ * `rot` en Y). `w`/`d` siguen siendo su envolvente aproximada, para quien solo entienda de cajas (p. ej. Aris).
+ */
+export type Box = { x: number; z: number; w: number; d: number; h: number; y?: number; r?: number; slab?: { w: number; d: number; rot: number } }
 export type Side = 'n' | 's' | 'e' | 'w'
 export type Monument = 'icosahedron' | 'torusKnot' | 'octahedron' | 'dodecahedron' | 'cone' | 'torus'
 export type Shape = Glyph
@@ -91,6 +95,9 @@ export const DOOR_W = 2.8
 const CORRIDOR_LEN = 6
 const PEDESTAL_SPACING = 2.6
 const PEDESTAL_SIZE = 0.9
+const PEDESTAL_R = 0.5 // radio de la tapa visible del pedestal (scene/Room.tsx)
+/** Piezas centrales de planta redonda, o que giran sobre su plinto: su collider es un círculo. */
+const ROUND_CENTERPIECES: ReadonlySet<Centerpiece['kind']> = new Set<Centerpiece['kind']>(['organ', 'nucleus', 'mitochondrion', 'neuron', 'temple', 'rock', 'tree'])
 
 export const SLOT_Y = 2.3
 export const SLOT_OFFSET = 0.06 // separación del muro
@@ -356,13 +363,19 @@ function makeLink(a: RoomLayout, b: RoomLayout, side: Side, corridorIndex: numbe
   }
 }
 
+function centerpieceBox(room: { x: number; z: number }, c: Centerpiece): Box {
+  const [w, d] = c.footprint
+  const box = { x: room.x, z: room.z, w, d, h: c.height }
+  return ROUND_CENTERPIECES.has(c.kind) ? { ...box, r: w / 2 } : box
+}
+
 function collidersOf(rooms: RoomLayout[], corridors: CorridorLayout[]): Box[] {
   return [
     ...rooms.flatMap((r) => r.walls.filter((w) => !w.y)),
     ...corridors.flatMap((c) => c.walls),
-    ...rooms.flatMap((r) => r.pedestals.map((p) => ({ x: p.x, z: p.z, w: PEDESTAL_SIZE, d: PEDESTAL_SIZE, h: 1 }))),
+    ...rooms.flatMap((r) => r.pedestals.map((p) => ({ x: p.x, z: p.z, w: PEDESTAL_R * 2, d: PEDESTAL_R * 2, h: 1, r: PEDESTAL_R }))),
     // Solo hay collider donde hay pieza central: un centro despejado se puede cruzar.
-    ...rooms.flatMap((r) => (r.centerpiece ? [{ x: r.x, z: r.z, w: r.centerpiece.footprint[0], d: r.centerpiece.footprint[1], h: r.centerpiece.height }] : [])),
+    ...rooms.flatMap((r) => (r.centerpiece ? [centerpieceBox(r, r.centerpiece)] : [])),
     // Columnas, arcos y nichos: sólidos (también para el teletransporte de VR, que valida contra estos colliders).
     ...rooms.flatMap((r) => (r.decor.kind ? r.decor.items.map((it) => decorBox(r.decor.kind!, it, r.height)) : [])),
   ]
@@ -542,27 +555,133 @@ export function roomAt(layout: PalaceLayout, x: number, z: number): RoomLayout |
   )
 }
 
-const PLAYER_R = 0.35
+// ── Colisiones: el jugador es un círculo ────────────────────────────────────────────────────────────
 
-function hits(x: number, z: number, b: Box) {
-  return Math.abs(x - b.x) < b.w / 2 + PLAYER_R && Math.abs(z - b.z) < b.d / 2 + PLAYER_R
+export const PLAYER_R = 0.35
+/** Solape (m) que se considera contacto y no penetración: absorbe el redondeo al quedar justo tocando. */
+const CONTACT_EPS = 1e-6
+const SUBSTEP = 0.3 // avance máximo por subpaso, en radios del jugador
+const MAX_CONTACTS = 12 // empujes por subpaso (rincones con varias paredes)
+
+// Resultado de la última llamada a `penetration` / `resolve`: se reutilizan para no crear objetos en cada frame.
+let normalX = 0
+let normalZ = 0
+let solvedX = 0
+let solvedZ = 0
+
+/**
+ * Cuánto se mete un círculo de radio `r` en el collider (0 si no lo toca). Deja en `normalX/Z` hacia dónde sale.
+ * Fuera de la caja se mide al punto más cercano (esquinas redondeadas); dentro, a la cara más próxima.
+ */
+function penetration(b: Box, x: number, z: number, r: number): number {
+  const wx = x - b.x
+  const wz = z - b.z
+  if (b.r !== undefined) {
+    const reach = b.r + r
+    const d2 = wx * wx + wz * wz
+    if (d2 >= reach * reach) return 0
+    const d = Math.sqrt(d2)
+    normalX = d > 1e-9 ? wx / d : 1
+    normalZ = d > 1e-9 ? wz / d : 0
+    return reach - d
+  }
+  const hw = (b.slab ? b.slab.w : b.w) / 2
+  const hd = (b.slab ? b.slab.d : b.d) / 2
+  let lx = wx
+  let lz = wz
+  let cos = 1
+  let sin = 0
+  if (b.slab) {
+    if (Math.abs(wx) >= hw + hd + r || Math.abs(wz) >= hw + hd + r) return 0
+    cos = Math.cos(b.slab.rot)
+    sin = Math.sin(b.slab.rot)
+    lx = cos * wx - sin * wz
+    lz = sin * wx + cos * wz
+  }
+  const ox = Math.abs(lx) - hw
+  const oz = Math.abs(lz) - hd
+  if (ox >= r || oz >= r) return 0
+  let nx = 0
+  let nz = 0
+  let depth: number
+  if (ox <= 0 && oz <= 0) {
+    if (ox > oz) nx = lx < 0 ? -1 : 1
+    else nz = lz < 0 ? -1 : 1
+    depth = r - Math.max(ox, oz)
+  } else {
+    const ex = Math.max(ox, 0)
+    const ez = Math.max(oz, 0)
+    const d = Math.sqrt(ex * ex + ez * ez)
+    if (d >= r) return 0
+    nx = (lx < 0 ? -ex : ex) / d
+    nz = (lz < 0 ? -ez : ez) / d
+    depth = r - d
+  }
+  normalX = cos * nx + sin * nz
+  normalZ = -sin * nx + cos * nz
+  return depth
 }
 
 /** ¿El jugador, de pie en (x, z), se solapa con algún collider? */
-export function isBlocked(colliders: readonly Box[], x: number, z: number) {
-  return colliders.some((b) => hits(x, z, b))
+export function isBlocked(colliders: readonly Box[], x: number, z: number, radius = PLAYER_R) {
+  for (const b of colliders) if (penetration(b, x, z, radius) > CONTACT_EPS) return true
+  return false
 }
 
-// Mueve por ejes separados para poder deslizarse contra las paredes.
-export function moveWithCollisions(colliders: Box[], x: number, z: number, dx: number, dz: number) {
-  // Si ya está dentro de algo (volver de un cuadro, aparecer o teletransportarse encima de un pedestal),
-  // esa caja se ignora para que pueda salir caminando en vez de quedar trabado.
-  const solid = colliders.some((b) => hits(x, z, b)) ? colliders.filter((b) => !hits(x, z, b)) : colliders
-  let nx = x + dx
-  if (solid.some((b) => hits(nx, z, b))) nx = x
-  let nz = z + dz
-  if (solid.some((b) => hits(nx, nz, b))) nz = z
-  return { x: nx, z: nz }
+/** Saca el círculo del collider más hundido hasta que no toque ninguno. Deja el punto en `solvedX/Z`; false si no lo logra. */
+function resolve(colliders: readonly Box[], x: number, z: number, radius: number): boolean {
+  solvedX = x
+  solvedZ = z
+  for (let i = 0; i <= MAX_CONTACTS; i++) {
+    let deepest = CONTACT_EPS
+    let nx = 0
+    let nz = 0
+    for (const b of colliders) {
+      const depth = penetration(b, solvedX, solvedZ, radius)
+      if (depth <= deepest) continue
+      deepest = depth
+      nx = normalX
+      nz = normalZ
+    }
+    if (nx === 0 && nz === 0) return true
+    if (i === MAX_CONTACTS) break
+    solvedX += nx * deepest
+    solvedZ += nz * deepest
+  }
+  return false
+}
+
+/** Hueco libre más cercano (anillos cada 0,2 m): para solapes que los empujes no resuelven, como dos cajas pegadas. */
+function nearestFree(colliders: readonly Box[], x: number, z: number, radius: number): boolean {
+  for (let ring = 1; ring <= 50; ring++) {
+    for (let k = 0; k < 16; k++) {
+      const a = (k * Math.PI) / 8
+      solvedX = x + Math.cos(a) * ring * 0.2
+      solvedZ = z + Math.sin(a) * ring * 0.2
+      if (!isBlocked(colliders, solvedX, solvedZ, radius)) return true
+    }
+  }
+  return false
+}
+
+/**
+ * Mueve al jugador (círculo de radio `radius`) deslizándolo por lo que toque:
+ * 1. Si empieza metido en algo (volver de un cuadro, aparecer encima de un pedestal), primero sale por el lado más corto.
+ * 2. Avanza en subpasos menores que su radio, así que no atraviesa muros por rápido que vaya.
+ * 3. En cada subpaso se le empuja fuera de lo que pise: queda el avance tangente a la pared o a la esquina.
+ */
+export function moveWithCollisions(colliders: readonly Box[], x: number, z: number, dx: number, dz: number, radius = PLAYER_R) {
+  if (!resolve(colliders, x, z, radius) && !nearestFree(colliders, x, z, radius)) return { x, z }
+  let px = solvedX
+  let pz = solvedZ
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (radius * SUBSTEP)))
+  for (let i = 0; i < steps; i++) {
+    // Rincón sin salida: se queda en el último punto libre.
+    if (!resolve(colliders, px + dx / steps, pz + dz / steps, radius)) break
+    px = solvedX
+    pz = solvedZ
+  }
+  return { x: px, z: pz }
 }
 
 /**
@@ -578,7 +697,7 @@ export function freeSpotInFront(layout: Pick<PalaceLayout, 'colliders' | 'rooms'
       // Lateral: perpendicular a la normal del cuadro.
       const px = x + nx * d - nz * side
       const pz = z + nz * d + nx * side
-      if (inside(px, pz) && !layout.colliders.some((b) => hits(px, pz, b))) return { x: px, z: pz }
+      if (inside(px, pz) && !isBlocked(layout.colliders, px, pz)) return { x: px, z: pz }
     }
   }
   return { x: x + nx * dist, z: z + nz * dist }

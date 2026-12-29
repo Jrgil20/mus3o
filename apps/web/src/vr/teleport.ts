@@ -16,7 +16,7 @@ export function isWalkable(layout: PalaceLayout, x: number, z: number): boolean 
   return !!roomAt(layout, x, z) || layout.corridors.some((c) => inBox(c.floor, x, z))
 }
 
-/** ¿El punto choca con un collider? (moveWithCollisions deja salir de una caja, así que no sirve para esto). */
+/** ¿El punto choca con un collider? (moveWithCollisions saca de la caja en vez de avisar, así que no sirve para esto). */
 export function pointBlocked(colliders: readonly Box[], x: number, z: number): boolean {
   return isBlocked(colliders, x, z)
 }
@@ -43,12 +43,14 @@ export function validateTeleport(layout: PalaceLayout, colliders: readonly Box[]
   if (pointBlocked(colliders, to.x, to.z)) return { ok: false, reason: 'blocked' }
   if (checkPath) {
     const steps = Math.ceil(dist / 0.25)
-    let cx = from.x
-    let cz = from.z
-    const sx = (to.x - from.x) / steps
-    const sz = (to.z - from.z) / steps
+    // Quien se asoma sobre un pedestal (la cabeza real se mueve sola en VR) camina desde el borde, no desde dentro.
+    const start = moveWithCollisions(colliders, from.x, from.z, 0, 0)
+    let cx = start.x
+    let cz = start.z
+    const sx = (to.x - cx) / steps
+    const sz = (to.z - cz) / steps
     for (let i = 0; i < steps; i++) {
-      const n = moveWithCollisions(colliders as Box[], cx, cz, sx, sz)
+      const n = moveWithCollisions(colliders, cx, cz, sx, sz)
       if (Math.abs(n.x - (cx + sx)) > 1e-6 || Math.abs(n.z - (cz + sz)) > 1e-6) return { ok: false, reason: 'blocked' }
       cx = n.x
       cz = n.z
