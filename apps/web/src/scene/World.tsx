@@ -1,6 +1,6 @@
-import { PerformanceMonitor } from '@react-three/drei'
+import { PerformanceMonitor, useGLTF } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { lazy, Suspense, useLayoutEffect, useMemo, useRef } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { DirectionalLight } from 'three'
 import type { PalaceLayout } from '../palace/layout'
 import { useStore } from '../store'
@@ -21,7 +21,10 @@ import { Player } from './Player'
 import { Room } from './Room'
 import { StaticMerge } from './StaticMerge'
 import { useVr } from '../vr/runtime'
-import { computeRoomAdjacency, getRoomLOD } from '../palace/roomStreaming'
+import { computeRoomAdjacency, getRoomDistances, getRoomLOD } from '../palace/roomStreaming'
+import { IMAGE_BUDGET, isPreloadableModel, MODEL_BUDGET, planPrefetch } from '../palace/prefetchPlan'
+import { prefetchMainImage } from '../lib/images'
+import { applyFrameloop, frameloopFor } from './visibilityPause'
 
 // El mundo de los dioramas (entrar al cuadro) se descarga aparte y solo si alguna sala tiene uno.
 const DioramaRuntime = lazy(() => import('../diorama/DioramaRuntime').then((m) => ({ default: m.DioramaRuntime })))
@@ -43,6 +46,66 @@ function AdaptiveQuality() {
       onFallback={() => setDpr(1)}
     />
   )
+}
+
+// Con la pestaña oculta el bucle se detiene del todo; al volver, el reloj arranca limpio y nada da un salto.
+function PauseWhenHidden() {
+  const get = useThree((s) => s.get)
+  useEffect(() => {
+    const sync = () => {
+      const state = get()
+      applyFrameloop(state, frameloopFor(document.visibilityState, state.gl.xr.isPresenting))
+    }
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    return () => document.removeEventListener('visibilitychange', sync)
+  }, [get])
+  return null
+}
+
+// Avisa una vez de que ya hay escena que enseñar (App retira entonces el velo de carga).
+function FirstFrame({ onReady }: { onReady: () => void }) {
+  const frames = useRef(0)
+  useFrame(() => {
+    if (frames.current < 2 && ++frames.current === 2) onReady() // en el segundo, el primero ya está dibujado
+  })
+  return null
+}
+
+const PREFETCH_DELAY_MS = 600 // primero carga la sala a la que se acaba de entrar
+const prefetched = new Set<string>() // una vez por sesión
+
+/**
+ * Adelanta lo que el jugador verá en los próximos pasos: modelos de las salas a 1 y 2 saltos y el cuadro principal de
+ * las que están a 2. Las imágenes a 1 salto ya las trae `prefetchNearbyPalaceImages` (Hud).
+ */
+function useNeighbourPrefetch(layout: PalaceLayout, currentRoomId: string | null, adj: Map<string, Set<string>>) {
+  useEffect(() => {
+    const current = currentRoomId ?? layout.rooms[0]?.id
+    if (!current) return
+    const timer = setTimeout(() => {
+      const distances = getRoomDistances(current, adj)
+      const modelsOf = (r: PalaceLayout['rooms'][number]) => r.pedestals.map((p) => p.concept.dynamicAsset?.url).filter(isPreloadableModel)
+      for (const distance of [1, 2]) {
+        for (const url of planPrefetch(layout.rooms, distances, distance, modelsOf, prefetched, MODEL_BUDGET)) {
+          prefetched.add(url)
+          useGLTF.preload(url)
+        }
+      }
+      const palace = useStore.getState().palace
+      if (!palace) return
+      const key = palaceKey(palace)
+      const imageOf = (r: { id: string }) => [`${key}|${r.id}`]
+      const plan = new Set(planPrefetch(palace.rooms, distances, 2, imageOf, prefetched, IMAGE_BUDGET))
+      for (const room of palace.rooms) {
+        const id = imageOf(room)[0]
+        if (!plan.has(id)) continue
+        prefetched.add(id)
+        prefetchMainImage(room)
+      }
+    }, PREFETCH_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [layout, currentRoomId, adj])
 }
 
 // Un sol de mediodía cuya cámara de sombra cubre todo el palacio.
@@ -108,7 +171,7 @@ function startIntro(layout: PalaceLayout) {
   })
 }
 
-export function World({ layout, theme = DEFAULT_THEME }: { layout: PalaceLayout; theme?: Theme }) {
+export function World({ layout, theme = DEFAULT_THEME, onReady }: { layout: PalaceLayout; theme?: Theme; onReady?: () => void }) {
   const { scene } = theme
   useMemo(() => startIntro(layout), [layout]) // INTRO: debe decidirse antes del primer frame
   const isIntroPlaying = useIntro((s) => s.phase === 'playing')
@@ -117,6 +180,7 @@ export function World({ layout, theme = DEFAULT_THEME }: { layout: PalaceLayout;
     () => computeRoomAdjacency(layout.rooms, layout.corridors, layout.stream?.edges),
     [layout.rooms, layout.corridors, layout.stream?.edges],
   )
+  useNeighbourPrefetch(layout, currentRoomId, roomAdj)
   const building = useStore((s) => s.build.status !== 'idle') // palacio levantado en vivo (también una vez terminado)
   const unlockedDoors = useStore((s) => s.unlockedDoors)
   const freeExplore = useStore((s) => s.freeExplore)
@@ -138,6 +202,8 @@ export function World({ layout, theme = DEFAULT_THEME }: { layout: PalaceLayout;
       flat
     >
       {!vrOn && <AdaptiveQuality />}
+      <PauseWhenHidden />
+      {onReady && <FirstFrame onReady={onReady} />}
       <color attach="background" args={[scene.background]} />
       <fog attach="fog" args={[scene.fog.color, scene.fog.near, scene.fog.far]} />
       <hemisphereLight args={[scene.ambient.sky, scene.ambient.ground, scene.ambient.intensity]} />

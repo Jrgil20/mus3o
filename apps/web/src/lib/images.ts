@@ -165,7 +165,7 @@ const hasSearch = (s?: ImageSearch): s is ImageSearch => !!(s?.wikiTitle?.trim()
 const PREFETCH_CONCURRENCY = 4
 
 /** Registra el cuadro principal de la sala (ver `decideMainImage`) y precarga la imagen que quede. */
-function registerMain(room: Room) {
+export function prefetchMainImage(room: Room) {
   if (!hasSearch(room.imageSearch)) return
   void decideMainImage(room.id, room.imageSearch, room.pieces.map((p) => p.imageSearch).filter(hasSearch)).then((image) => image && preload(image.src))
 }
@@ -177,7 +177,7 @@ function registerMain(room: Room) {
  */
 export async function prefetchPalaceImages(palace: Museum): Promise<void> {
   // Las decisiones de cuadro principal se registran en orden de sala antes de cualquier otra cosa.
-  for (const room of palace.rooms) registerMain(room)
+  for (const room of palace.rooms) prefetchMainImage(room)
   const ordered = [
     ...palace.rooms.map((room) => room.imageSearch),
     ...palace.rooms.flatMap((room) => room.pieces.map((p) => p.imageSearch)),
@@ -209,6 +209,9 @@ export function evictRoomImages(room: Room): void {
     settled.delete(key)
     cache.delete(key)
   }
+  // Libera también su cuadro principal: si no, al volver a la sala su propia imagen contaría como repetida y quedaría sin ella.
+  const main = mainSettled.get(room.id)
+  if (main) for (const id of imageIdentities(main)) takenImages.delete(id)
   mainSettled.delete(room.id)
   mainDecisions.delete(room.id)
 }
@@ -233,7 +236,7 @@ export async function prefetchNearbyPalaceImages(
     const d = distances.get(r.id) ?? (r.id === current ? 0 : 999)
     return d <= maxDistance
   })
-  for (const room of targetRooms) registerMain(room)
+  for (const room of targetRooms) prefetchMainImage(room)
 
   const ordered = [
     ...targetRooms.map((room) => room.imageSearch),
@@ -285,7 +288,7 @@ async function withRoomSlot<T>(task: () => Promise<T>): Promise<T> {
  * peticiones a la vez entre todas las salas, en orden de llegada. Las imágenes que otra petición ya trajo no se repiten.
  */
 export function prefetchRoomImages(room: Room): Promise<void> {
-  registerMain(room)
+  prefetchMainImage(room)
   const seen = new Set<string>()
   const searches = [room.imageSearch, ...room.pieces.map((p) => p.imageSearch)].filter(hasSearch).filter((s) => {
     const key = keyOf(s)

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { applyDemoCamera, applyDemoJump, applyDemoSeed } from './memory/demo'
 import { demoMuseum } from './mocks'
 import { dungeonDemoMuseum } from './mocks/dungeon'
@@ -10,6 +10,7 @@ import { EXAMPLE_TEXT } from './palace/example'
 import { parsePalace } from './palace/parse'
 import { hydrateUserImages, useStore } from './store'
 import { DEFAULT_THEME } from './theme'
+import type { PalaceLayout } from './palace/layout'
 import { fetchSharedMuseum, parseShareIdFromLocation } from './lib/shareApi'
 
 // La escena 3D (three, fiber, drei) se carga aparte para no inflar el bundle de la landing.
@@ -45,6 +46,23 @@ import { VrOverlay } from './vr/VrOverlay'
 import { TeamPage } from './ui/TeamSection'
 import { TEAM_HASH, useHash } from './ui/useHash'
 
+/** La escena bajo un velo con la marca, que se desvanece (CSS) cuando el primer frame ya está dibujado. */
+function PalaceScene({ layout }: { layout: PalaceLayout }) {
+  const [ready, setReady] = useState(false)
+  const onReady = useCallback(() => setReady(true), [])
+  return (
+    <>
+      <Suspense fallback={null}>
+        <World layout={layout} onReady={onReady} />
+      </Suspense>
+      <div className={ready ? 'world-veil is-ready' : 'world-veil'} style={{ background: DEFAULT_THEME.scene.background }} role="status" aria-hidden={ready}>
+        <strong>mus3o</strong>
+        <span>Cargando el museo…</span>
+      </div>
+    </>
+  )
+}
+
 export default function App() {
   useEffect(() => {
     void hydrateUserImages()
@@ -68,9 +86,7 @@ export default function App() {
   if (screen === 'palace' && layout) {
     return (
       <div className={introOn ? 'palace intro-on' : 'palace'}>
-        <Suspense fallback={<div style={{ position: 'absolute', inset: 0, background: DEFAULT_THEME.scene.background }} />}>
-          <World layout={layout} />
-        </Suspense>
+        <PalaceScene layout={layout} />
         {!waitingForBuild && <Hud layout={layout} />}
         <DioramaOverlay />
         <IntroOverlay />

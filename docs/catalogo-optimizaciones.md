@@ -3,7 +3,7 @@
 **Proyecto:** mus3o — Palacios de la Memoria 3D  
 **Rama:** `docs/optimizaciones-y-arquitectura`  
 **Fecha:** 24 de Octubre, 2026  
-**Alcance:** Exclusivamente las **18 optimizaciones activas e implementadas en el código**, organizadas por área de impacto técnico.
+**Alcance:** Exclusivamente las **22 optimizaciones activas e implementadas en el código**, organizadas por área de impacto técnico.
 
 ---
 
@@ -28,6 +28,10 @@
 3. [Renderizado 3D (React Three Fiber)](#3-renderizado-3d-react-three-fiber)
    - [15. Normalizar Modelos Externos y Límite de Triángulos](#15-normalizar-modelos-externos-y-límite-de-triángulos)
    - [16. Evitar Trabajo por Frame en el Diorama](#16-evitar-trabajo-por-frame-en-el-diorama)
+   - [19. Ocultar el Pop-in: Rellenos, Fundidos y Relevos](#19-ocultar-el-pop-in-rellenos-fundidos-y-relevos)
+   - [20. Entrada de Salas al Cambiar de LOD](#20-entrada-de-salas-al-cambiar-de-lod)
+   - [21. Precarga de Salas Adyacentes con Presupuesto](#21-precarga-de-salas-adyacentes-con-presupuesto)
+   - [22. Pausa del Render en Pestaña Oculta](#22-pausa-del-render-en-pestaña-oculta)
 4. [Frontend General](#4-frontend-general)
    - [17. Memoización (useMemo) y Listas de IDs Cacheadas](#17-memoización-usememo-y-listas-de-ids-cacheadas)
 5. [Datos y Almacenamiento](#5-datos-y-almacenamiento)
@@ -156,7 +160,7 @@
 - **Ubicación:** `apps/web/src/scene/DynamicTotem.tsx`, `apps/server/src/polyPizza.ts` (`MAX_TRIS = 30_000`).
 - **Razonamiento:** Los modelos de la comunidad varían impredeciblemente en tamaño (de centímetros a decenas de metros), no tienen el pivote en el suelo o tienen millones de polígonos que congelan dispositivos móviles.
 - **Implicaciones:**
-  - *Normalización Automática:* `DynamicTotem` aplica `<Resize scale={0.7}><Center bottom>`, forzando que cualquier objeto quede escalado a 0,7 m y apoyado exactamente sobre el pedestal.
+  - *Normalización Automática:* `DynamicTotem` normaliza con `computeModelFit`, forzando que cualquier objeto quede escalado a 0,7 m y apoyado exactamente sobre el pedestal.
   - *Filtro de Geometría:* Modelos con más de 30.000 triángulos (`MAX_TRIS`) se descartan automáticamente en el servidor.
   - *ModelBoundary (Error Boundary):* Si un binario `.glb` está corrupto, Three.js no rompe la escena WebGL: se reemplaza en el acto por el glifo procedural seguro.
 
@@ -166,6 +170,36 @@
 - **Implicaciones:**
   - *Solución:* Cachear el `Set` derivado en una estructura `WeakMap<Museum, Set<string>>`.
   - *Resultado:* Cero instanciaciones dinámicas por frame; recorrido fluido a 60 FPS estables.
+
+### 19. Ocultar el Pop-in: Rellenos, Fundidos y Relevos
+- **Ubicación:** `apps/web/src/scene/Painting.tsx`, `DynamicTotem.tsx`, `fade.ts`, `paintingFit.ts`, `apps/web/src/App.tsx` (`.world-veil`).
+- **Razonamiento:** El tiempo de carga no baja, pero un hueco que se llena de golpe se percibe como un fallo. Cada carga tiene un relleno coherente con la sala y una transición de 0,3–0,4 s.
+- **Implicaciones:**
+  - *Cuadros:* la imagen es opaca desde el principio y el relleno se desvanece por delante. Solo los cuadros principales y los portales generan un lienzo (1024×768), que se libera al terminar; los demás usan un color liso, sin textura.
+  - *Modelos:* relevo por escala, no por opacidad. Los clones de un `.glb` comparten materiales, y volverlos transparentes obligaría a clonarlos y a compilar otra variante del shader.
+  - *Costo:* dos superficies superpuestas por cuadro (o respaldo y modelo a la vez) solo mientras dura la transición.
+
+### 20. Entrada de Salas al Cambiar de LOD
+- **Ubicación:** `apps/web/src/scene/Entrance.tsx`, `Room.tsx`.
+- **Razonamiento:** Al pasar de `shell` a `full` se montan de una vez cuadros, monumento y pedestales, a menudo a la vista por una puerta abierta.
+- **Implicaciones:**
+  - *Un solo grupo:* se escala en Y durante 0,3 s; ningún material cambia y `StaticMerge` sigue uniendo las mallas.
+  - *Límite:* oculta la aparición, no el costo de montar la sala; ese frame puede seguir siendo largo.
+
+### 21. Precarga de Salas Adyacentes con Presupuesto
+- **Ubicación:** `apps/web/src/palace/prefetchPlan.ts`, `apps/web/src/scene/World.tsx` (`useNeighbourPrefetch`), `apps/web/src/lib/images.ts`.
+- **Razonamiento:** Las salas a 2 saltos son las próximas en pasar a `full`. Adelantar sus modelos y su cuadro principal hace que muchas veces no haya nada que ocultar.
+- **Implicaciones:**
+  - *Presupuesto:* máx. 3 modelos y 3 imágenes por distancia en cada cambio de sala, 0,6 s después de entrar y sin repetir en la sesión. Solo URLs `/api/assets/*.glb`.
+  - *Memoria:* `useGLTF` conserva en caché los modelos precargados.
+  - *Corrección asociada:* desalojar una sala lejana libera también su cuadro principal; antes, al volver, su propia imagen contaba como repetida y la sala podía quedarse sin ella.
+
+### 22. Pausa del Render en Pestaña Oculta
+- **Ubicación:** `apps/web/src/scene/visibilityPause.ts`, `World.tsx` (`PauseWhenHidden`).
+- **Razonamiento:** Los navegadores ya frenan `requestAnimationFrame` en segundo plano, pero el reloj de R3F sigue corriendo y el primer frame al volver recibe un `dt` enorme.
+- **Implicaciones:**
+  - *Pausa explícita:* `frameloop` pasa a `never` y vuelve a `always`; el primer `dt` es normal y `elapsedTime` se conserva (R3F lo pone a 0 al cambiar de modo).
+  - *Excepción:* con una sesión XR activa no se pausa.
 
 ---
 
@@ -195,7 +229,9 @@
 
 ---
 
-## Resumen Cuantitativo de Impacto (18 Optimizaciones Activas)
+## Resumen Cuantitativo de Impacto (optimizaciones 1–18)
+
+Las optimizaciones 19–22 son de rendimiento percibido y aún no tienen medición en navegador.
 
 | Métrica | Antes de las Optimizaciones | Con las 18 Optimizaciones Activas | Impacto Obtenido |
 |---|---|---|---|

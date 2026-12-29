@@ -7,6 +7,7 @@ import { useConceptLevel } from '../memory/hooks'
 import { spinOf } from '../memory/shown'
 import { inExamScope, useStore } from '../store'
 import { DynamicTotem } from './DynamicTotem'
+import { Entrance } from './Entrance'
 import { DecayWrap, FadingFloor, WallFlakes } from './Decay'
 import { LabelPlate } from './LabelPlate'
 import { Painting } from './Painting'
@@ -167,9 +168,7 @@ function Pedestal({ p, order, palette, theme }: { p: PedestalLayout; order: numb
       <DecayWrap id={p.concept.id}>
       <group ref={ref}>
         {dynamic ? (
-          <group position={[0, MODEL_ELEVATION, 0]} scale={k * DYNAMIC_SCALE}>
-            <DynamicTotem url={dynamic.url} fallback={fallback} />
-          </group>
+          <DynamicTotem url={dynamic.url} fallback={fallback} elevation={MODEL_ELEVATION} scale={k * DYNAMIC_SCALE} />
         ) : (
           fallback
         )}
@@ -281,37 +280,42 @@ export function Room({
             </group>
           ))}
         </StaticMerge>
-        {!shellOnly && <Inscription room={room} palette={palette} />}
+        {!shellOnly && (
+          <Entrance revealId={wallsKey(room.id)}>
+            <Inscription room={room} palette={palette} />
+          </Entrance>
+        )}
       </Reveal>
-      {paintings.map((a) => (
-        <Reveal key={a.key} id={paintingsKey(room.id)} mode="pop" origin={[a.slot.x, a.slot.y, a.slot.z]}>
-          <Painting
-            slot={a.slot}
-            search={a.search}
-            userImage={a.userImage}
-            palette={palette}
-            theme={theme}
-            diorama={a.diorama}
-            roomId={a.roomId}
-            title={room.title}
-            alternatives={a.alternatives}
-          />
-        </Reveal>
-      ))}
+      {/* Al pasar de cascarón a detalle completo, el contenido sube del suelo en vez de aparecer de golpe. */}
       {!shellOnly && (
-        <Reveal id={monumentKey(room.id)} mode="sink">
-          <Centerpiece room={room} theme={theme} />
-        </Reveal>
-      )}
-      {/* Las bases de los pedestales son estáticas (el objeto que gira va en DecayWrap, que no se une). */}
-      {!shellOnly && (
-        <StaticMerge>
-          {room.pedestals.map((p, k) => (
-            <Reveal key={p.concept.id} id={pedestalKey(p.concept.id)} mode="sink">
-              <Pedestal p={p} order={room.firstOrder + k} palette={palette} theme={theme} />
+        <Entrance revealId={monumentKey(room.id)}>
+          {paintings.map((a) => (
+            <Reveal key={a.key} id={paintingsKey(room.id)} mode="pop" origin={[a.slot.x, a.slot.y, a.slot.z]}>
+              <Painting
+                slot={a.slot}
+                search={a.search}
+                userImage={a.userImage}
+                palette={palette}
+                theme={theme}
+                diorama={a.diorama}
+                roomId={a.roomId}
+                title={room.title}
+                alternatives={a.alternatives}
+              />
             </Reveal>
           ))}
-        </StaticMerge>
+          <Reveal id={monumentKey(room.id)} mode="sink">
+            <Centerpiece room={room} theme={theme} />
+          </Reveal>
+          {/* Las bases de los pedestales son estáticas (el objeto que gira va en DecayWrap, que no se une). */}
+          <StaticMerge>
+            {room.pedestals.map((p, k) => (
+              <Reveal key={p.concept.id} id={pedestalKey(p.concept.id)} mode="sink">
+                <Pedestal p={p} order={room.firstOrder + k} palette={palette} theme={theme} />
+              </Reveal>
+            ))}
+          </StaticMerge>
+        </Entrance>
       )}
       {/* Fuera de StaticMerge: se anima. */}
       {!shellOnly && <NextMarker room={room} theme={theme} />}

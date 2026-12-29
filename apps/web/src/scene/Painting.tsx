@@ -1,12 +1,15 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { CanvasTexture, Color, SRGBColorSpace, TextureLoader, type Texture } from 'three'
+import { useFrame } from '@react-three/fiber'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { CanvasTexture, Color, type MeshBasicMaterial, type MeshStandardMaterial, SRGBColorSpace, TextureLoader, type Texture } from 'three'
 import { type Diorama, type ImageSearch } from '@mus3o/shared'
 import { capTextureSize } from '../lib/capTexture'
 import { usePhotoDiorama } from '../diorama/usePhotoDiorama'
 import { creditLine, userImageAsResolved, useResolvedImage, useRoomMainImage } from '../lib/images'
 import { useIntro } from '../intro/store'
 import { buildFrameGeometry } from './frameGeometry'
+import { easeEntrance, IMAGE_FADE, stepFade } from './fade'
 import { LabelPlate } from './LabelPlate'
+import { aspectOf, DEFAULT_ASPECT, fitContain } from './paintingFit'
 import type { PaintingSlot, UserImage } from '../palace/layout'
 import type { RoomPalette, Theme } from '../theme'
 
@@ -49,7 +52,7 @@ function useTexture(src?: string): Texture | null {
   return src && state?.src === src ? state.texture : null
 }
 
-/** Lienzo de yeso con el título de la sala: es el cuadro-portal mientras no hay imagen (o si nunca la hay). */
+/** Lienzo de yeso con el título de la sala: es el cuadro principal o el portal mientras no hay imagen (o si nunca la hay). */
 function usePlasterCanvas(enabled: boolean, title: string, plaster: string, trim: string, ink: string, font: string): Texture | null {
   const tex = useMemo(() => {
     if (!enabled || typeof document === 'undefined') return null
@@ -95,7 +98,38 @@ function usePlasterCanvas(enabled: boolean, title: string, plaster: string, trim
 
 const NO_SEARCHES: ImageSearch[] = []
 
-/** Cuadro enmarcado con su placa. No dibuja nada hasta que la imagen carga, ni nada si no hay imagen. */
+/**
+ * Lo que se ve en el marco hasta que llega la imagen. Al llegar (`fading`) se queda por delante de ella y se desvanece:
+ * la imagen es opaca desde el principio y solo este material cambia por frame, sin renders de React.
+ */
+function Placeholder({ width, height, z, map, color, lit, fading, onDone }: { width: number; height: number; z: number; map: Texture | null; color: Color; lit: boolean; fading: boolean; onDone: () => void }) {
+  const mat = useRef<MeshStandardMaterial & MeshBasicMaterial>(null)
+  const progress = useRef(0)
+  useFrame((_, dt) => {
+    if (!fading || progress.current >= 1) return
+    progress.current = stepFade(progress.current, dt, IMAGE_FADE)
+    if (mat.current) mat.current.opacity = 1 - easeEntrance(progress.current)
+    if (progress.current >= 1) onDone()
+  })
+  const key = map ? map.uuid : 'plain'
+  const tint = map ? '#ffffff' : color
+  return (
+    <mesh position={[0, 0, z]} renderOrder={3} receiveShadow={lit}>
+      <planeGeometry args={[width, height]} />
+      {/* `transparent` desde el principio: activarlo al empezar el fundido recompilaría el shader. */}
+      {lit ? (
+        <meshStandardMaterial key={key} ref={mat} map={map} color={tint} roughness={1} transparent />
+      ) : (
+        <meshBasicMaterial key={key} ref={mat} map={map} color={tint} transparent toneMapped={false} />
+      )}
+    </mesh>
+  )
+}
+
+/**
+ * Cuadro enmarcado con su placa. Siempre hay obra en el marco: mientras la imagen carga (o si no existe) se ve el lienzo
+ * de yeso con el título de la sala (cuadro principal) o un panel del color de la sala (los demás).
+ */
 export function Painting({
   slot,
   search,
@@ -134,50 +168,60 @@ export function Painting({
   const texture = useTexture(image?.src)
   const isIntroPlaying = useIntro((s) => s.phase === 'playing')
   const activeTexture = isIntroPlaying ? null : texture
+  // Imagen ya revelada por completo: con ella el relleno sobra y se libera.
+  const [revealed, setRevealed] = useState<string | null>(null)
+  const covered = !activeTexture || revealed !== activeTexture.uuid
   // Toda sala con diorama es entrable: sin imagen (o hasta que cargue) el cuadro es un lienzo de yeso con el título.
-  const plaster = usePlasterCanvas(Boolean(diorama) && !isIntroPlaying && !activeTexture, title ?? diorama?.title ?? '', theme.scene.pedestal.color, palette.trim, palette.ink, theme.ui.fonts.display)
+  const plaster = usePlasterCanvas(covered && Boolean(slot.main || diorama), title ?? diorama?.title ?? '', theme.scene.pedestal.color, palette.trim, palette.ink, theme.ui.fonts.display)
   const portalTexture = activeTexture ?? plaster
-  const showImagePlate = Boolean(image && texture && !isIntroPlaying)
-  const matColor = useMemo(() => new Color(theme.scene.object.color).multiplyScalar(0.92), [theme])
-
   const hasTexture = Boolean(image && texture)
-  const imgAspect = texture?.image
-    ? (texture.image as { width: number; height: number }).width /
-      (texture.image as { width: number; height: number }).height
-    : 4 / 3
-  const aspect = Number.isFinite(imgAspect) && imgAspect > 0 ? imgAspect : 4 / 3
-  const maxW = slot.maxWidth - 2 * (FRAME_T + MAT)
-  const maxH = slot.maxHeight - 2 * (FRAME_T + MAT)
-  const w = Math.min(maxW, maxH * aspect)
-  const h = w / aspect
-  const ow = w + 2 * MAT // abertura del marco
-  const oh = h + 2 * MAT
+  const showImagePlate = hasTexture && !isIntroPlaying
+  const matColor = useMemo(() => new Color(theme.scene.object.color).multiplyScalar(0.92), [theme])
+  const panelColor = useMemo(() => new Color(theme.scene.pedestal.color).lerp(new Color(palette.wall), 0.35), [theme, palette.wall])
+
+  // El marco se cuelga con la proporción que se conozca al montar y ya no cambia de tamaño: si la imagen llega después
+  // con otra, cabe entera dentro y el passe-partout ocupa el resto. Durante la intro (vista aérea) sí puede ajustarse.
+  // Las medidas de una imagen del usuario son nominales: solo vale la proporción de su textura.
+  const imageAspect = aspectOf(texture?.image as { width: number; height: number } | undefined) ?? (userImage ? null : aspectOf(image))
+  const frameAspect = useRef<number | null>(null)
+  if (isIntroPlaying || frameAspect.current === null) frameAspect.current = imageAspect ?? DEFAULT_ASPECT
+  const opening = fitContain(slot.maxWidth - 2 * (FRAME_T + MAT), slot.maxHeight - 2 * (FRAME_T + MAT), frameAspect.current)
+  const { w, h } = activeTexture ? fitContain(opening.w, opening.h, imageAspect ?? frameAspect.current) : opening
+  const ow = opening.w + 2 * MAT // abertura del marco
+  const oh = opening.h + 2 * MAT
   const roughness = theme.scene.object.roughness
   const frame = palette.trim
 
   // Las ocho piezas del marco son una sola geometría (una malla, un draw call).
   const frameGeo = useMemo(() => buildFrameGeometry(ow, oh, FRAME_T, FRAME_DEPTH, WALL_Z), [ow, oh])
   useEffect(() => () => frameGeo.dispose(), [frameGeo])
-  // Sin imagen (o hasta que carga) no hay cuadro: ni marco vacío ni lienzo de yeso. Solo los dioramas de la
-  // biblioteca, mundos hechos a mano, se cuelgan aunque su imagen aún no esté.
-  if (!libraryDiorama && !hasTexture) return null
   const bottom = -oh / 2 - FRAME_T
 
   // Centro de la obra en el mundo (mismo plano que el cuadro plano), para el portal.
   const pz = WALL_Z + 0.0505
   const portalPos: [number, number, number] = [slot.x + Math.sin(slot.rotationY) * (pz + 0.002), slot.y, slot.z + Math.cos(slot.rotationY) * (pz + 0.002)]
-  const flat = (
-    <mesh position={[0, 0, WALL_Z + 0.0505]} receiveShadow>
+  const showPortal = Boolean(diorama && !isIntroPlaying && portalTexture)
+  // El material con textura se monta ya con ella: three.js no recompila si solo se le asigna `map` después (quedaría negro).
+  const flat = activeTexture && (
+    <mesh position={[0, 0, pz]} receiveShadow>
       <planeGeometry args={[w, h]} />
-      {/* key distinta por variante: three.js compila el shader sin textura si se reutiliza el
-          material del placeholder y solo se le asigna `map` después (el lienzo queda negro). */}
-      {hasTexture && activeTexture ? (
-        <meshStandardMaterial key={activeTexture.uuid} map={activeTexture} roughness={1} />
-      ) : (
-        <meshStandardMaterial key="placeholder" color={matColor} roughness={0.95} />
-      )}
+      <meshStandardMaterial key={activeTexture.uuid} map={activeTexture} roughness={1} />
     </mesh>
   )
+  // El portal ya dibuja él mismo el yeso mientras espera; aquí solo se tapa el cambio a la imagen, por delante de su cuadro.
+  const fill = (portal: boolean) => (
+    <Placeholder
+      width={opening.w}
+      height={opening.h}
+      z={portal ? pz + 0.017 : pz + 0.002}
+      map={plaster}
+      color={panelColor}
+      lit={!portal}
+      fading={Boolean(activeTexture)}
+      onDone={() => activeTexture && setRevealed(activeTexture.uuid)}
+    />
+  )
+  const placeholder = covered && (!showPortal || activeTexture) && fill(showPortal)
 
   return (
     <>
@@ -187,7 +231,8 @@ export function Painting({
         <boxGeometry args={[ow, oh, 0.05]} />
         <meshStandardMaterial color={matColor} roughness={roughness} flatShading />
       </mesh>
-      {!diorama && flat}
+      {!showPortal && flat}
+      {placeholder}
       <mesh geometry={frameGeo} castShadow receiveShadow>
         <meshStandardMaterial color={frame} roughness={0.9} flatShading />
       </mesh>
@@ -209,8 +254,8 @@ export function Painting({
         </Suspense>
       )}
     </group>
-    {diorama && !isIntroPlaying && portalTexture && (
-      <Suspense fallback={<group position={[slot.x, slot.y, slot.z]} rotation={[0, slot.rotationY, 0]}>{flat}</group>}>
+    {showPortal && diorama && (
+      <Suspense fallback={<group position={[slot.x, slot.y, slot.z]} rotation={[0, slot.rotationY, 0]}>{flat ?? fill(true)}</group>}>
         <PortalPainting
           id={`portal:${roomId ?? slot.side}`}
           diorama={diorama}

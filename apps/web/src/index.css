@@ -677,6 +677,11 @@ html { scroll-behavior: smooth; scroll-padding-top: 72px; }
 
 /* ---------- Palacio + HUD ---------- */
 .palace { position: fixed; inset: 0; background: var(--ink); }
+/* Velo de carga del palacio: tapa la escena hasta su primer frame y luego se desvanece. */
+.world-veil { position: absolute; inset: 0; display: grid; place-content: end center; justify-items: center; gap: 2px; padding-bottom: 40px; color: var(--ink); pointer-events: none; transition: opacity 0.4s ease-out, visibility 0s linear 0.4s; }
+.world-veil strong { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.2; }
+.world-veil.is-ready { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .world-veil { transition: none; } }
 .hud { position: absolute; inset: 0; pointer-events: none; color: var(--ink); }
 .hud > * { pointer-events: auto; }
 

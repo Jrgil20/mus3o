@@ -11,7 +11,7 @@ Vite + React + React Three Fiber (three.js). Estado global con Zustand. Solo esc
 `src/main.tsx` monta `App.tsx`. `App` muestra:
 
 - `screen === 'landing'` → `ui/Landing.tsx`
-- `screen === 'palace'` y hay `layout` → `scene/World.tsx` (lazy, para no inflar la landing) + `ui/Hud.tsx` + `diorama/DioramaOverlay.tsx`
+- `screen === 'palace'` y hay `layout` → `scene/World.tsx` (lazy, para no inflar la landing) bajo un velo de carga + `ui/Hud.tsx` + `diorama/DioramaOverlay.tsx`
 
 ### Parámetros de URL (demos y capturas)
 
@@ -69,7 +69,7 @@ Sin IA, detecta el formato con `detectFormat` y produce un `Museum` válido con 
 | `csv` | Columnas: sala, concepto, detalle (opcional), metáfora (opcional) |
 
 - Límite de entrada: 50 000 caracteres (`MAX_INPUT_CHARS`).
-- Sin IA, la imagen de cada cuadro sale del título del tema o concepto como título de Wikipedia. Si no hay artículo, no hay cuadro.
+- Sin IA, la imagen de cada cuadro sale del título del tema o concepto como título de Wikipedia. Si no hay artículo, el marco muestra el lienzo de yeso o el panel de color.
 - La "fuente" de cada concepto (línea original recortada) se guarda solo si el JSON ya la trae. Nunca se inventa.
 
 ## 3. Estado global (`store.ts`)
@@ -149,9 +149,11 @@ Tests: `palace.test.ts`, `slots.test.ts`, `keys.test.ts`, `sources.test.ts`, `so
 | `Player.tsx` | Controles FPS: **WASD** (o flechas), **Shift** correr, **mouse** mirar (pointer lock), colisiones, foco del concepto |
 | `ProceduralModel.tsx` | Dibuja modelos `procedural` con primitivas (cotas de tamaño) |
 | `Shapes.tsx` | Dibuja `glyph` (formas geométricas simples) |
-| `DynamicTotem.tsx` | Modelo `.glb` externo (`piece.dynamicAsset`, Poly Pizza): `useGLTF` + `scene.clone`, `Resize` 0,7 m + `Center bottom`, `ErrorBoundary` y `Suspense` con respaldo (el glifo o modelo procedural de siempre) |
+| `DynamicTotem.tsx` | Modelo `.glb` externo (`piece.dynamicAsset`, Poly Pizza): `useGLTF` + `scene.clone`, normalizado a 0,7 m con la base sobre el pedestal, `ErrorBoundary` y `Suspense` con respaldo (el glifo o modelo procedural de siempre); al llegar el modelo, uno releva al otro en 0,3 s |
 | `DungeonAssets.tsx` | Carga modelos de `catalog.json` (`type: "catalog"`) |
-| `Painting.tsx` | Cuadro con imagen real (`useResolvedImage`) |
+| `Painting.tsx` | Cuadro con imagen real (`useResolvedImage`); el marco nunca está vacío (ver [Ocultamiento de cargas](#ocultamiento-de-cargas)). `paintingFit.ts`: proporciones, puro |
+| `Entrance.tsx` + `fade.ts` | Entrada de 0,3 s del contenido de una sala que pasa a detalle completo, y curvas puras de todas las transiciones |
+| `visibilityPause.ts` | Decide cuándo se detiene el bucle de render (pestaña oculta) y conserva el reloj |
 | `PortalPainting.tsx` | Cuadro-portal: vista en miniatura del diorama, `E` entra |
 | `LabelPlate.tsx` | Cartela con el título del concepto |
 | `Decay.tsx` | Desmoronamiento de la pieza según la fuerza de memoria (fragmentos de yeso) |
@@ -172,6 +174,22 @@ Tests: `palace.test.ts`, `slots.test.ts`, `keys.test.ts`, `sources.test.ts`, `so
 | `pointerLock.ts` | Utilidad para bloquear el puntero |
 | `actions.ts` | Acciones del jugador (`interact`, `examine`, `toggleMemorize`, `openAris`, `enterDiorama`, `leaveDiorama`). Las usan el teclado (`Player.tsx`) y la pantalla táctil, así un botón nunca hace menos que su tecla |
 | `touchInput.ts` | Estado mutable del joystick y la mirada táctil; `markTouchDevice` marca el dispositivo como táctil (`<html data-touch>`) |
+
+### Ocultamiento de cargas
+
+Nada debería aparecer de golpe. Todas las transiciones se pintan en `useFrame` mutando un material o un grupo, sin renders de React por frame, y dejan de trabajar al llegar a 1. Un frame lento avanza como mucho 1/30 s, para que un tirón no se salte la transición.
+
+| Qué se carga | Qué ve el usuario mientras tanto y al llegar |
+|---|---|
+| Chunk de la escena | Velo con la marca y "Cargando el museo…" (`.world-veil` en `App.tsx`) hasta el segundo frame; se desvanece por CSS en 0,4 s |
+| Imagen de un cuadro | Lienzo de yeso con el título de la sala (cuadro principal y portales) o panel del color de la sala (los demás). La imagen se dibuja debajo y el relleno se desvanece en 0,35 s. Si no hay imagen, el relleno se queda |
+| Modelo `.glb` | El glifo se encoge mientras el modelo crece desde dentro (0,3 s). Si el modelo ya estaba en caché, sale directo |
+| Sala `shell` → `full` (o recién montada) | Cuadros, monumento, pedestales y rótulo suben del suelo en 0,3 s (`Entrance`). Si la intro está levantando la sala manda `Reveal` y `Entrance` no actúa |
+
+- **El marco no cambia de tamaño:** se cuelga con la proporción conocida al montar (4:3 si aún no se sabe) y la imagen se ajusta dentro; el passe-partout ocupa el resto. Solo durante la intro puede reajustarse.
+- **Anticipación:** 0,6 s después de cambiar de sala, `World.tsx` pide los `.glb` de las salas a 1 y 2 saltos y el cuadro principal de las que están a 2 (máx. 3 por tipo y distancia, una vez por sesión; `palace/prefetchPlan.ts`). Las imágenes a 1 salto las trae `prefetchNearbyPalaceImages` desde el HUD.
+- **Pestaña oculta:** `PauseWhenHidden` pone el `frameloop` de R3F en `never` y lo reanuda al volver, conservando `clock.elapsedTime`. No se pausa con una sesión XR activa.
+- **`prefers-reduced-motion`:** sin movimiento de salas ni modelos; los fundidos de imagen se mantienen.
 
 ### Controles
 
@@ -266,4 +284,4 @@ Asistente de estudio **sin IA**, por reglas:
 
 ## 9. Tests del frontend
 
-`npm test -w @mus3o/web` (Vitest): **15 archivos, 150 pruebas**. Se centran en lógica pura (layout, llaves, memoria, parser, citas, imágenes, diorama). No hay pruebas de render 3D; esas se validan a mano con `?demo=…` y la skill `3d-validation`.
+`npm test -w @mus3o/web` (Vitest): **86 archivos, 954 pruebas**. Se centran en lógica pura (layout, llaves, memoria, parser, citas, imágenes, diorama). No hay pruebas de render 3D; esas se validan a mano con `?demo=…` y la skill `3d-validation`.

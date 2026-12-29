@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ImageSearch, ResolvedImage } from '@mus3o/shared'
-import { decideMainImage, imageIdentities, peekMainImage, resetMainImages } from './images'
+import type { ImageSearch, ResolvedImage, Room } from '@mus3o/shared'
+import { decideMainImage, evictRoomImages, imageIdentities, peekMainImage, resetMainImages } from './images'
 
 // Imagen simulada por título de Wikipedia: `file` es el archivo de Wikimedia; dos títulos pueden devolver el mismo.
 type Fake = { file: string; title: string; delay?: number }
@@ -40,6 +40,14 @@ describe('imageIdentities', () => {
 })
 
 describe('main painting is unique within a palace', () => {
+  it('a room unloaded for being far away gets its own image back when the player returns', async () => {
+    table = { 'Lejana E': { file: 'Lejana.jpg', title: 'Lejana' }, 'Pieza E': { file: 'PiezaE.jpg', title: 'Pieza E' } }
+    const room = { id: 'far', name: 'Lejana', description: '', imageSearch: search('Lejana E'), pieces: [] } as unknown as Room
+    expect((await decideMainImage('far', search('Lejana E'), [search('Pieza E')]))?.title).toBe('Lejana')
+    evictRoomImages(room)
+    expect((await decideMainImage('far', search('Lejana E'), [search('Pieza E')]))?.title).toBe('Lejana')
+  })
+
   it('the second room with the same image falls back to its first piece image, in room order', async () => {
     table = {
       'Antecedentes A': { file: 'Relaciones.jpg', title: 'Relaciones Estados Unidos-Venezuela' },
