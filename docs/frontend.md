@@ -17,14 +17,20 @@ Vite + React + React Three Fiber (three.js). Estado global con Zustand. Solo esc
 
 | URL | Qué abre |
 |---|---|
-| `?demo` | Palacio de ejemplo de biología celular (`palace/example.ts`) |
-| `?demo=ia` | `mocks/index.ts` (`demoMuseum`), museo con modelos de IA |
-| `?demo=historia` | `mocks/historia.ts`, con cuadros reales de Wikimedia |
+| `?demo` | Los mismos apuntes de biología celular que usa «Construir offline» en el editor (`palace/example.ts`): 5 salas, 25 conceptos, de la membrana a la síntesis de ATP |
+| `?demo=ia` | `mocks/index.ts` (`demoMuseum`): 4 salas, 16 piezas. Clasificación de frutas con regresión logística, evaluación y un diorama de red neuronal. Los cálculos son ejemplos escritos, no se entrena ni se consulta un modelo |
+| `?demo=historia` | `mocks/historia.ts`: 4 salas, 12 piezas y 4 dioramas de la independencia (Carabobo, Boyacá, Angostura y Maracaibo) |
+| `?demo=medicina` | `mocks/medicina.ts`: 3 salas y 14 modelos procedurales enlazados a los dioramas de corazón, célula y neurona |
+| `?demo=compuesto` | `mocks/compuesto.ts`: 8 salas y 38 piezas sin imágenes ni modelos prefijados, para probar la composición local de dioramas |
 | `?demo=dungeon` | `mocks/dungeon.ts`, mazmorra del sandbox adaptada a museo |
 | `?vr=cardboard` \| `xr` \| `off` | Modo VR: fuerza el respaldo cardboard (en escritorio, el ratón simula la cabeza), WebXR emulado o lo desactiva. Ver [vr.md](./vr.md) |
 | `?cam=x,z,yaw`, `?salto=0@3000` | Solo demo: posición de cámara y salto del reloj (`memory/demo.ts`) |
 
 ## 2. Landing (`ui/Landing.tsx`)
+
+La entrada directa conserva los cinco identificadores de `PRESET_PALACES` (`palace/presets.ts`). Además de Historia de la Computación y Osteoarticular, hay tres recorridos educativos de **5 salas y 20 piezas cada uno**: Arquitectura de Computadores (diorama de una suma en la CPU), Biología Celular (del retículo al lisosoma) e Imperio Romano (el Foro). Cada paso del recorrido tiene aristas `next` y `prerequisite`; los conteos de las tarjetas se calculan a partir del museo.
+
+Las 60 fichas incluyen modelo procedural, explicación, dato de repaso, pista mnemotécnica y `imageSearch` en español. El contenido y los dioramas están definidos en código, sin generación con IA. Las imágenes son referencias opcionales que resuelve el flujo habitual de Wikimedia, no archivos incluidos en el ejemplo.
 
 - **Estructura** (de arriba abajo): header crema que se desvanece al bajar (`ui/SiteHeader.tsx`); hero centrado; sección `#como-funciona` con scroll (`ui/showcase.ts`): la sala de inicio del palacio de ejemplo, vestida de lobby de museo (muros lisos beige con `Room plainWalls`, solo el cascarón con `Room shellOnly`: sin pedestales, cuadros ni títulos del tema; alfombra roja, un cuadro diorama 3D interactivo con la guacamaya de Platanus Hack en el muro oeste (`scene/LobbyPoster.tsx`) y, al centro, el logotipo de `public/brand.svg` extruido y girando sobre un pedestal, `scene/LogoSculpture.tsx`), se abre a pantalla completa mientras la cámara baja de vista aérea a primera persona, y se vuelve a cerrar. Con el lobby a pantalla completa (solo escritorio), "Haz clic para recorrer el lobby" pide el pointer lock y se camina con WASD/Shift; Esc vuelve al scroll (la página queda quieta mientras se camina). En la pared este cuelga la sección "Crea tu museo" tal cual: texto guía, editor, museos destacados y acciones (los mismos elementos de React que en `#crear`, con drei `Html` y `occlude="blending"`): al acercarse, E suelta el mouse y encuadra el panel para usarlo; E vuelve a caminar y Esc al scroll (`scene/RoomPeek.tsx`, sala fija: no depende del editor). Los retratos de Founders abren el LinkedIn de cada persona: en modo scroll con clic (cursor de mano), y caminando al apuntarlos con la mira a 7 m o menos ("Clic para ver el perfil de …"; un rayo desde el centro de la cámara, el impacto más cercano decide, `scene/founderAim.ts`); sección `#crear`, que sube como lámina sobre la sala, con el editor a la izquierda y los museos destacados en lista a la derecha (aparición al entrar en pantalla: `ui/reveal.ts`).
 - **Equipo:** `#equipo` muestra una página aparte (`ui/TeamSection.tsx`, elegida en `App.tsx` con `ui/useHash.ts`): galería vertical donde la tarjeta en el centro de la pantalla va a color y el resto en blanco y negro. Fotos en `public/team/<nombre>.jpg`; cada tarjeta enlaza al LinkedIn de la persona (`profile` en `ui/team.ts`, pestaña nueva).
@@ -284,4 +290,4 @@ Asistente de estudio **sin IA**, por reglas:
 
 ## 9. Tests del frontend
 
-`npm test -w @mus3o/web` (Vitest): **86 archivos, 954 pruebas**. Se centran en lógica pura (layout, llaves, memoria, parser, citas, imágenes, diorama). No hay pruebas de render 3D; esas se validan a mano con `?demo=…` y la skill `3d-validation`.
+`npm test -w @mus3o/web` (Vitest): **87 archivos, 960 pruebas**. Se centran en lógica pura (layout, llaves, memoria, parser, citas, imágenes, diorama). No hay pruebas de render 3D; esas se validan a mano con `?demo=…` y la skill `3d-validation`.

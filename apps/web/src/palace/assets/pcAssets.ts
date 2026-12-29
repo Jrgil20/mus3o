@@ -295,23 +295,21 @@ export function pcTower(palette: Partial<PcPalette> = {}): Part[] {
 /** 12. Teclado Mecánico de PC (Con teclas escalonadas, barra espaciadora y cable) */
 export function keyboard(palette: Partial<PcPalette> = {}): Part[] {
   const p = { ...DEFAULT_PC_PALETTE, ...palette }
+  const keys: Part[] = []
+  for (let row = 0; row < 3; row++) {
+    for (let k = 0; k < 9; k++) {
+      const color = row === 0 && k === 0 ? '#fb7185' : k === 8 ? p.led : '#cbd5e1'
+      keys.push(box(0.17, 0.1, 0.15, [(k - 4) * 0.2 + (row - 1) * 0.04, 0.14, (row - 1) * 0.18 - 0.08], color))
+    }
+  }
   return [
-    // Chasis base angulado
-    box(1.8, 0.1, 0.7, [0, 0.05, 0], '#1f2937', [0.08, 0, 0]),
-    // Reposamuñecas ergonómico
-    box(1.75, 0.05, 0.25, [0, 0.03, 0.42], '#111827'),
-    // Bloque alfanumérico principal
-    box(1.05, 0.08, 0.45, [-0.25, 0.12, -0.02], '#374151'),
-    // Barra espaciadora
-    box(0.45, 0.09, 0.07, [-0.25, 0.14, 0.18], p.accent),
-    // Flechas de dirección
-    box(0.2, 0.08, 0.3, [0.45, 0.12, 0.05], '#4b5563'),
-    // Bloque numérico
-    box(0.28, 0.08, 0.45, [0.72, 0.12, -0.02], '#374151'),
-    // Fila de teclas de función F1-F12
-    box(1.05, 0.07, 0.07, [-0.25, 0.13, -0.26], '#2563eb'),
-    // Cable USB
-    cyl(0.03, 0.03, 0.4, [-0.5, 0.09, -0.45], '#09090b', [Math.PI / 2, 0, 0]),
+    box(2, 0.1, 0.84, [0, 0.05, 0], p.chip),
+    ...keys,
+    box(0.85, 0.1, 0.15, [0, 0.14, 0.28], p.accent),
+    ...[-0.8, -0.56, 0.56, 0.8].map(x => box(0.21, 0.1, 0.15, [x, 0.14, 0.28], p.metal)),
+    cyl(0.03, 0.03, 0.42, [0, 0.06, -0.62], p.chip, [Math.PI / 2, 0, 0]),
+    box(0.16, 0.12, 0.18, [0, 0.06, -0.9], p.metal),
+    box(0.13, 0.06, 0.11, [0, 0.06, -1.04], '#cbd5e1'),
   ]
 }
 
@@ -351,7 +349,14 @@ export function monitor(palette: Partial<PcPalette> = {}): Part[] {
     // Panel de bisel fino
     box(2.04, 1.18, 0.04, [0, 1.15, 0.04], '#0f172a'),
     // Panel activo de pantalla
-    box(1.94, 1.08, 0.02, [0, 1.15, 0.05], '#0284c7'),
+    box(1.94, 1.08, 0.03, [0, 1.15, 0.06], '#0284c7'),
+    // Ventana de terminal con tres controles y cursor.
+    box(1.44, 0.74, 0.03, [0, 1.15, 0.08], p.chip),
+    box(1.44, 0.13, 0.03, [0, 1.46, 0.1], p.metal),
+    ...['#fb7185', p.gold, p.accent].map((color, i) => sphere(0.034, [-0.63 + i * 0.1, 1.46, 0.115], color)),
+    box(0.89, 0.055, 0.03, [-0.17, 1.28, 0.1], p.led),
+    box(0.59, 0.055, 0.03, [-0.32, 1.13, 0.1], '#f1f5f9'),
+    box(0.12, 0.055, 0.03, [-0.55, 0.98, 0.1], p.accent),
     // LED de encendido en el bisel inferior
     sphere(0.03, [0.85, 0.57, 0.06], p.accent),
   ]
@@ -384,5 +389,165 @@ export function motherboard(palette: Partial<PcPalette> = {}): Part[] {
     cyl(0.06, 0.06, 0.15, [-0.02, 0.11, 0.15], '#e2e8f0'),
     cyl(0.06, 0.06, 0.15, [-0.15, 0.11, 0.28], '#e2e8f0'),
     cyl(0.06, 0.06, 0.15, [-0.02, 0.11, 0.28], '#e2e8f0'),
+  ]
+}
+
+/** Disco duro abierto: plato, eje, brazo lector y conector SATA. */
+export function hardDisk(palette: Partial<PcPalette> = {}): Part[] {
+  const p = { ...DEFAULT_PC_PALETTE, ...palette }
+  return [
+    box(1.6, 0.23, 2.16, [0, 0.115, 0], p.metal),
+    box(1.48, 0.06, 2.04, [0, 0.24, 0], p.chip),
+    cyl(0.68, 0.68, 0.07, [0, 0.3, -0.26], '#cbd5e1', undefined, 32),
+    cyl(0.51, 0.51, 0.03, [0, 0.33, -0.26], '#94a3b8', undefined, 32),
+    cyl(0.48, 0.48, 0.03, [0, 0.35, -0.26], '#e2e8f0', undefined, 32),
+    cyl(0.19, 0.19, 0.09, [0, 0.39, -0.26], p.metal),
+    cyl(0.08, 0.08, 0.04, [0, 0.44, -0.26], '#cbd5e1'),
+    cyl(0.19, 0.19, 0.16, [0.47, 0.35, 0.68], p.metal),
+    box(0.13, 0.06, 0.92, [0.18, 0.43, 0.36], '#f8fafc', [0, 0.73, 0]),
+    box(0.15, 0.07, 0.13, [-0.12, 0.4, 0.03], p.gold),
+    cyl(0.08, 0.08, 0.05, [0.47, 0.47, 0.68], p.chip),
+    box(0.77, 0.08, 0.17, [-0.32, 0.12, 1.07], p.gold),
+    box(0.36, 0.08, 0.17, [0.32, 0.12, 1.07], p.gold),
+  ]
+}
+
+/** Toma USB-A de cuatro contactos vista desde la boca del conector. */
+export function usbPort(palette: Partial<PcPalette> = {}): Part[] {
+  const p = { ...DEFAULT_PC_PALETTE, ...palette }
+  return [
+    box(1.94, 0.09, 1.35, [0, 0.045, 0], p.pcb),
+    box(1.66, 0.78, 0.1, [0, 0.48, -0.45], p.chip),
+    ...[0.14, 0.82].map(y => box(1.7, 0.1, 1.24, [0, y, 0.1], '#cbd5e1')),
+    ...[-0.8, 0.8].map(x => box(0.1, 0.6, 1.24, [x, 0.48, 0.1], '#94a3b8')),
+    box(1.36, 0.16, 1.02, [0, 0.61, 0.09], p.chip),
+    ...[-0.48, -0.16, 0.16, 0.48].map(x => box(0.13, 0.05, 0.91, [x, 0.51, 0.16], p.gold)),
+    ...[-0.4, 0.4].map(x => box(0.24, 0.03, 0.24, [x, 0.87, 0.29], p.metal)),
+  ]
+}
+
+/** Contador binario 0100 con puntero a la siguiente fila de instrucciones. */
+export function programCounter(palette: Partial<PcPalette> = {}): Part[] {
+  const p = { ...DEFAULT_PC_PALETTE, ...palette }
+  const parts = [
+    box(2.36, 0.12, 0.64, [0, 0.06, 0], p.metal),
+    box(1.21, 0.64, 0.28, [-0.53, 0.74, 0], p.chip),
+    box(0.17, 0.36, 0.2, [-0.53, 0.28, 0], p.pcb),
+    box(0.56, 1.24, 0.27, [0.8, 0.74, 0], p.pcb),
+    box(0.25, 0.07, 0.09, [0.18, 0.74, 0], p.gold),
+    cone(0.13, 0.25, [0.4, 0.74, 0], p.gold, [0, 0, -Math.PI / 2]),
+  ]
+  for (const [i, bit] of [0, 1, 0, 0].entries()) {
+    const x = -0.95 + i * 0.28
+    parts.push(box(0.045, 0.32, 0.04, [x + 0.08, 0.74, 0.15], p.accent))
+    if (!bit) {
+      parts.push(box(0.045, 0.32, 0.04, [x - 0.08, 0.74, 0.15], p.accent))
+      for (const y of [0.58, 0.9]) parts.push(box(0.2, 0.045, 0.04, [x, y, 0.15], p.accent))
+    }
+  }
+  for (let i = -2; i <= 2; i++) {
+    parts.push(box(0.44, 0.13, 0.04, [0.8, 0.74 + i * 0.24, 0.15], i === 0 ? p.gold : p.led))
+  }
+  return parts
+}
+
+/** Decodificador 2 a 4: la entrada 10 activa la tercera salida. */
+export function instructionDecoder(palette: Partial<PcPalette> = {}): Part[] {
+  const p = { ...DEFAULT_PC_PALETTE, ...palette }
+  const parts = [
+    box(2.1, 1.42, 0.16, [0, 0.71, 0], p.pcb),
+    box(0.72, 1.19, 0.24, [0, 0.71, 0.16], p.chip),
+    box(0.39, 0.09, 0.06, [-0.02, 0.71, 0.3], p.gold),
+    cone(0.16, 0.25, [0.16, 0.71, 0.3], p.gold, [0, 0, -Math.PI / 2]),
+  ]
+  for (const [i, color] of [p.accent, p.metal].entries()) {
+    const y = 0.94 - i * 0.46
+    parts.push(box(0.61, 0.08, 0.08, [-0.65, y, 0.12], color), sphere(0.11, [-0.9, y, 0.14], color))
+  }
+  for (let i = 0; i < 4; i++) {
+    const y = 1.16 - i * 0.3
+    const color = i === 2 ? p.accent : p.metal
+    parts.push(box(0.61, 0.08, 0.08, [0.65, y, 0.12], color), sphere(0.11, [0.9, y, 0.14], color))
+  }
+  return parts
+}
+
+/** Diagrama temporal: tres instrucciones que se solapan en cinco etapas. */
+export function pipelineStages(palette: Partial<PcPalette> = {}): Part[] {
+  const p = { ...DEFAULT_PC_PALETTE, ...palette }
+  const parts = [
+    box(2.44, 1.28, 0.15, [0, 0.64, 0], p.chip),
+    box(1.99, 0.045, 0.04, [-0.09, 1.13, 0.1], '#f8fafc'),
+    cone(0.09, 0.21, [1, 1.13, 0.1], '#f8fafc', [0, 0, -Math.PI / 2]),
+  ]
+  for (const [stage, color] of [p.led, p.accent, p.gold, '#fb7185', '#a78bfa'].entries()) {
+    for (let row = 0; row < 3; row++) {
+      parts.push(box(0.28, 0.23, 0.13, [(stage + row - 3) * 0.33, 0.86 - row * 0.3, 0.14], color))
+    }
+  }
+  return parts
+}
+
+/** Desvío en Y: historial de cuatro decisiones y ruta prevista iluminada. */
+export function branchPredictor(palette: Partial<PcPalette> = {}): Part[] {
+  const p = { ...DEFAULT_PC_PALETTE, ...palette }
+  const parts = [
+    box(1.32, 0.29, 0.62, [0, 0.145, 0], p.chip),
+    ...[p.accent, p.metal, p.accent, p.accent].map((color, i) => sphere(0.08, [(i - 1.5) * 0.29, 0.15, 0.31], color)),
+    cyl(0.1, 0.1, 0.66, [0, 0.6, 0], p.gold),
+    sphere(0.18, [0, 0.92, 0], p.chip),
+  ]
+  for (const side of [-1, 1]) {
+    const color = side === 1 ? p.accent : p.metal
+    const angle = -side * Math.PI / 4
+    parts.push(
+      cyl(0.09, 0.09, 0.86, [side * 0.3, 1.22, 0], color, [0, 0, angle]),
+      cone(0.22, 0.41, [side * 0.74, 1.66, 0], color, [0, 0, angle]),
+    )
+  }
+  return parts
+}
+
+/** Tarjeta gráfica de doble ventilador con soporte y contactos PCIe. */
+export function gpuCard(palette: Partial<PcPalette> = {}): Part[] {
+  const p = { ...DEFAULT_PC_PALETTE, ...palette }
+  const parts = [
+    box(2.36, 1.03, 0.1, [0, 0.67, -0.14], p.pcb),
+    box(2.34, 1, 0.28, [0, 0.67, 0.04], p.chip),
+    box(0.32, 0.17, 0.08, [-0.91, 0.085, -0.14], p.gold),
+    box(1.37, 0.17, 0.08, [0.01, 0.085, -0.14], p.gold),
+    box(0.09, 1.32, 0.58, [-1.21, 0.66, 0], '#94a3b8'),
+    box(2.06, 0.04, 0.09, [0, 1.17, 0.1], p.accent),
+  ]
+  for (const x of [-0.57, 0.57]) {
+    parts.push(
+      cyl(0.46, 0.46, 0.06, [x, 0.67, 0.2], p.metal, [Math.PI / 2, 0, 0], 24),
+      cyl(0.42, 0.42, 0.05, [x, 0.67, 0.22], '#020617', [Math.PI / 2, 0, 0], 24),
+      cyl(0.12, 0.12, 0.12, [x, 0.67, 0.28], p.accent, [Math.PI / 2, 0, 0]),
+    )
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4
+      parts.push(box(0.31, 0.105, 0.06, [x + Math.cos(a) * 0.24, 0.67 + Math.sin(a) * 0.24, 0.27], '#94a3b8', [0, 0, a + 0.32]))
+    }
+  }
+  return parts
+}
+
+/** Tarjeta Ethernet: conector 8P8C con pestaña, ocho contactos y dos LED. */
+export function networkCard(palette: Partial<PcPalette> = {}): Part[] {
+  const p = { ...DEFAULT_PC_PALETTE, ...palette }
+  return [
+    box(1.98, 1.09, 0.08, [0, 0.69, -0.12], p.pcb),
+    box(0.3, 0.16, 0.07, [-0.17, 0.08, -0.12], p.gold),
+    box(0.55, 0.16, 0.07, [0.33, 0.08, -0.12], p.gold),
+    box(0.97, 0.89, 0.6, [-0.47, 0.72, 0.2], '#cbd5e1'),
+    box(0.77, 0.46, 0.05, [-0.47, 0.68, 0.51], p.chip),
+    box(0.35, 0.17, 0.05, [-0.47, 0.98, 0.51], p.chip),
+    ...Array.from({ length: 8 }, (_, i) => box(0.045, 0.15, 0.04, [-0.785 + i * 0.09, 0.54, 0.54], p.gold)),
+    box(0.14, 0.09, 0.06, [-0.82, 1.02, 0.51], p.accent),
+    box(0.14, 0.09, 0.06, [-0.12, 1.02, 0.51], '#f59e0b'),
+    box(0.48, 0.48, 0.15, [0.51, 0.7, -0.02], p.chip, [0, 0, Math.PI / 4]),
+    ...[0.36, 0.51, 0.66].map(x => box(0.055, 0.39, 0.04, [x, 0.35, -0.07], p.gold)),
+    cyl(0.07, 0.07, 0.32, [0.79, 1.09, 0], '#94a3b8', [0, 0, Math.PI / 2]),
   ]
 }

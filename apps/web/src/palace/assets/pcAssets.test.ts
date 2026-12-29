@@ -127,19 +127,38 @@ describe('Biology & Roman Procedural Assets', () => {
 
 describe('PRESET_PALACES procedural models', () => {
   it('has preset museums, all valid against MuseumSchema', () => {
-    expect(PRESET_PALACES.length).toBe(5)
+    expect(PRESET_PALACES.map(p => p.id)).toEqual([
+      'computing-history-master', 'osteoarticular-infections',
+      'computer-architecture', 'cell-biology', 'roman-empire',
+    ])
     for (const preset of PRESET_PALACES) {
       expect(() => MuseumSchema.parse(preset.museum)).not.toThrow()
+      expect(preset.roomCount).toBe(preset.museum.rooms.length)
+      expect(preset.conceptCount).toBe(preset.museum.rooms.flatMap(r => r.pieces).length)
     }
   })
 
   it('every piece in the hand-made preset palaces uses a detailed procedural model', () => {
-    let totalPieces = 0
-    // La plantilla generada desde apuntes reales usa los modelos de cualquier museo generado (biblioteca y glifos).
     for (const preset of PRESET_PALACES.filter((p) => !p.sourceText)) {
+      expect(preset.roomCount).toBeGreaterThanOrEqual(5)
+      expect(preset.conceptCount).toBeGreaterThanOrEqual(20)
+      expect(preset.museum.rooms.some(r => r.diorama)).toBe(true)
       for (const room of preset.museum.rooms) {
+        expect(room.pieces.length).toBeGreaterThanOrEqual(4)
+        if (room.diorama) {
+          const props = room.diorama.props
+          expect(props.length).toBeGreaterThanOrEqual(8)
+          expect(new Set(props.map(p => p.pieceId).filter(Boolean))).toEqual(new Set(room.pieces.map(p => p.id)))
+          for (const prop of props.filter(p => p.kind === 'custom')) {
+            expect(prop.parts?.length).toBeGreaterThanOrEqual(3)
+          }
+        }
         for (const piece of room.pieces) {
-          totalPieces++
+          expect(piece.text.trim()).not.toBe('')
+          expect(piece.fact.trim()).not.toBe('')
+          expect(piece.mnemonicCue?.trim()).toBeTruthy()
+          expect(piece.imageSearch?.lang).toBe('es')
+          expect(piece.imageSearch?.wikiTitle).toBeTruthy()
           expect(piece.model).toBeDefined()
           expect(piece.model?.type).toBe('procedural')
           if (piece.model?.type === 'procedural') {
@@ -147,10 +166,11 @@ describe('PRESET_PALACES procedural models', () => {
             expect(piece.model.parts.length).toBeLessThanOrEqual(40)
             const fit = fitParts(piece.model.parts)
             expect(fit.scale).toBeGreaterThan(0)
+            expect(Number.isFinite(fit.scale)).toBe(true)
+            expect(fit.offset.every(Number.isFinite)).toBe(true)
           }
         }
       }
     }
-    expect(totalPieces).toBe(28)
   })
 })

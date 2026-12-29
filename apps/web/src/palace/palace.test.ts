@@ -13,8 +13,16 @@ const ok = (input: string, format?: Parameters<typeof parsePalace>[1]) => {
 
 describe('parsePalace', () => {
   it('lee texto con encabezados y viñetas', () => {
-    const { palace } = ok(EXAMPLE_TEXT)
-    expect(palace.rooms).toHaveLength(4)
+    const { palace, warnings } = ok(EXAMPLE_TEXT)
+    expect(warnings).toEqual([])
+    expect(palace.rooms).toHaveLength(5)
+    for (const room of palace.rooms) {
+      expect(room.pieces).toHaveLength(5)
+      for (const piece of room.pieces) {
+        expect(EXAMPLE_TEXT).toContain(`- ${piece.title}: ${piece.text}\n`)
+        expect(piece.imageSearch).toMatchObject({ wikiTitle: piece.title, lang: 'es' })
+      }
+    }
     expect(palace.rooms[0].name).toBe('Membrana celular')
     expect(palace.rooms[0].pieces[0]).toMatchObject({ title: 'Bicapa lipídica', text: expect.stringContaining('fosfolípidos') })
   })
