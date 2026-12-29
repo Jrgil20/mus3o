@@ -19,7 +19,7 @@ Presupuesto: **tope duro 5,000 créditos Engineering** (~6.3 % de los 79,225.90 
 | ID | Tarea | Specs | Modo / modelo | Tope (cr) | Timeout | Estado | Commit |
 |---|---|---|---|---|---|---|---|
 | T1 | Mundos vivos más ricos (dioramas desde foto) | S4 | **high** (GPT-6.3 Astra) | 800 | 30m | done | `fd497a5` |
-| T2 | Piezas 3D reconocibles: vocabulario de biblioteca, `library gaps`, recetas deterministas | S1 | **standard** (Claude Opus 5.6) | 1,400 | 40m | pending | — |
+| T2 | Piezas 3D reconocibles: vocabulario de biblioteca, `library gaps`, recetas deterministas | S1 | **standard** (Claude Opus 5.6) | 1,400 | 40m | done | `ed731a8` |
 | T3 | Generación dinámica y flujo inicial a prueba de fallos (crash/basura/trabado) | S2, S3 | **standard** (Claude Opus 5.6) | 1,600 | 45m | pending | — |
 | T4 | Reserva: revisión, arreglos de regresiones y cierre | S1–S4 | **standard** | 1,200 | 30m | pending | — |
 
@@ -81,3 +81,14 @@ Qué hace que queme más o menos
 - Revisión: `PHOTO_SYSTEM_PROMPT` pide 8–14 props y 3+ tipos visibles sin inventar; `buildPhotoDiorama` rellena escenas de 1–5 props hasta 6 con escenografía lateral determinista según terreno/luz/paleta/kind (interior: columnas/arcos; microscópico: biología; sin tocar protagonistas ni `pieceId`); corrige el tope de 160 instancias por redondeo; `PROMPT_VERSION = "v2"` con respaldo de semillas `v1` solo para la demo offline; sin cambios de contrato ni de privacidad. Docs actualizadas (`docs/diorama.md`, `docs/servidor.md`).
 - Verificación del orquestador: server 278/278 (25 archivos), shared 145/145 (7), typecheck limpio; web sin cambios (la sesión reportó 884/884). Commit T1: `fd497a5`.
 - Siguiente: T2 (standard, tope 1,400).
+
+### L5 — Lanzamiento de T2 (18:3x VET)
+
+- Sesión T2 `5cac92af-4994-4a7e-ad4e-4533f7794a27` (standard / Claude Opus 5.6, `--device here`, `--project mus3o`, `--timeout 40m`, `--on-interaction deny`, tope 1,400 cr) lanzada en segundo plano con `.local/perplexity/t2-3d/prompt.md`; salida en `.local/perplexity/t2-3d/`.
+
+### L6 — Cierre de T2 (2026-12-29, orquestador)
+
+- Sesión `5cac92af-4994-4a7e-ad4e-4533f7794a27` terminó con exit 0. **Gasto real: 527.65 cr** (Engineering 26,086.01 → 26,613.66); quedan 78,386.34. Acumulado del proyecto: 848.14 cr de 5,000.
+- Revisión: `libraryVocabulary()` mete las 126 keywords aprobadas (~1,270 chars, ≤1,400) en un único bloque `cache_control` estático en `dslSystem` para tema, apuntes y flujo DSL (se refresca al reiniciar); `libraryGaps.ts` registra origen/huecos por generación en `.cache/library-gaps.json` (cola serializada, fallos no rompen la generación, solo palabras y conteos) y `library gaps [--limit N]` los muestra; `fallbackShapes.ts` añade 37 familias concretas (4–8 partes, tonos medios) y ahora la keyword manda sobre el título; tono oscuro aclarado; docs actualizadas. `stream.test.ts` conserva un test lento preexistente (~10 s, no tocado).
+- Verificación del orquestador: server 329/329 (27 archivos), shared 145/145 (7), typecheck limpio; CLI `library gaps` responde sin errores; web sin cambios (la sesión reportó 884/884). Commit T2: `ed731a8`.
+- Siguiente: T3 (standard, tope 1,600).
