@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
+import { DioramaSchema, MAX_PROPS } from "@mus3o/shared";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Cliente de Anthropic falso: cuenta las llamadas y devuelve lo que cada prueba ponga en `reply`.
@@ -22,7 +23,7 @@ vi.mock("./claude", async (orig) => ({
 import { app } from "./app";
 import { clearImageCaches } from "./images";
 import { backdropFor, buildPhotoDiorama, INTERIOR_BUILDING_MAX_COUNT, INTERIOR_BUILDING_SCALE, MAX_INSTANCES, photoKey, PHOTO_SYSTEM_PROMPT, photoTuning, resetPhotoDioramaState } from "./photoDiorama";
-import { writeSeedDiorama } from "./imageStore";
+import { writeCacheDiorama, writeSeedDiorama } from "./imageStore";
 
 const realFetch = globalThis.fetch;
 const IMG = "https://upload.wikimedia.org/wikipedia/commons/a/ab/Batalla_de_Carabobo.jpg";
@@ -49,7 +50,8 @@ describe("buildPhotoDiorama", () => {
     const r = buildPhotoDiorama(scene(), BACK);
     expect(r.recreatable).toBe(true);
     expect(r.diorama?.backdrop).toBe(BACK);
-    expect(r.diorama?.props.map((p) => p.label)).toEqual(["caballería patriota", "infantería realista", "bandera"]);
+    expect(r.diorama?.props).toHaveLength(6);
+    expect(r.diorama?.props.slice(0, 3).map((p) => p.label)).toEqual(["caballería patriota", "infantería realista", "bandera"]);
   });
 
   it("passes non-recreatable images through without a diorama", () => {
@@ -76,7 +78,8 @@ describe("buildPhotoDiorama", () => {
       BACK,
     );
     const props = r.diorama!.props;
-    expect(props.map((p) => p.kind)).toEqual(["figure", "tree", "rock"]);
+    expect(props.slice(0, 3).map((p) => p.kind)).toEqual(["figure", "tree", "rock"]);
+    expect(props.some((p) => ["dragon", "custom"].includes(p.kind))).toBe(false);
     expect(props[0].pos).toEqual([14, -14]);
     expect(props[0].count).toBeLessThanOrEqual(30);
     expect(props[0].scale).toBe(3);
@@ -90,8 +93,50 @@ describe("buildPhotoDiorama", () => {
     expect(r.diorama!.props.reduce((n, p) => n + p.count, 0)).toBeLessThanOrEqual(MAX_INSTANCES);
   });
 
-  it("is not recreatable when too few props survive", () => {
-    expect(buildPhotoDiorama(scene({ props: [{ kind: "tree", pos: [0, 0], label: "árbol" }] }), BACK).recreatable).toBe(false);
+  it("keeps all 24 groups within budget even when singletons cannot shrink", () => {
+    const props = Array.from({ length: MAX_PROPS + 1 }, (_, i) => ({ kind: "figure", pos: [i - 12, -4], count: i < 5 ? 30 : 1 }));
+    const result = buildPhotoDiorama(scene({ props }), BACK).diorama!.props;
+    expect(result).toHaveLength(MAX_PROPS);
+    expect(result.every((p) => p.count >= 1)).toBe(true);
+    expect(result.reduce((n, p) => n + p.count, 0)).toBeLessThanOrEqual(MAX_INSTANCES);
+  });
+
+  it("never creates a scene from filler alone", () => {
+    for (const props of [[], [null, { kind: "dragon" }, { kind: "custom" }]]) {
+      expect(buildPhotoDiorama(scene({ props }), BACK)).toEqual({ recreatable: false, reason: "too-few-props" });
+    }
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 8])("adds deterministic scenery around %i figures without replacing them", (n) => {
+    const props = Array.from({ length: n }, (_, i) => ({ kind: "figure", pos: [i - 4, -2], label: `persona ${i}` }));
+    const input = scene({ props, time: "sunset" });
+    const result = buildPhotoDiorama(input, BACK).diorama!;
+    expect(DioramaSchema.parse(result)).toEqual(result);
+    expect(result).toEqual(buildPhotoDiorama(input, BACK).diorama);
+    expect(result).toMatchObject({ palette: input.palette, time: "sunset" });
+    expect(result.props.slice(0, n)).toMatchObject(props);
+    expect(result.props).toHaveLength(Math.max(6, n + 1));
+    expect(new Set(result.props.map((p) => p.kind)).size).toBeGreaterThan(1);
+    for (const p of result.props.slice(n)) {
+      expect(Math.abs(p.pos[0])).toBeGreaterThanOrEqual(8);
+      expect(p.label).toMatch(/^Entorno: .+/);
+      expect(p.pieceId).toBeUndefined();
+    }
+  });
+
+  it("keeps a populated scene intact", () => {
+    const props = [...scene().props, { kind: "tree", pos: [9, -3] }, { kind: "rock", pos: [-7, 0] }, { kind: "tent", pos: [3, 2] }];
+    expect(buildPhotoDiorama(scene({ props }), BACK).diorama!.props).toMatchObject(props);
+  });
+
+  it.each(["day", "night"])("uses only biological scenery with the %s palette for microscopic images", (time) => {
+    const input = scene({ imageKind: "microscopic", terrain: "cellular", time, props: [{ kind: "nucleus", pos: [0, 0] }] });
+    const props = buildPhotoDiorama(input, BACK).diorama!.props;
+    expect(props).toHaveLength(6);
+    for (const p of props.slice(1)) {
+      expect(p.color).toBe(time === "night" ? input.palette.sky : input.palette.ground);
+      expect(["ribosome", "vesicle", "mitochondrion", "rough-er", "golgi", "atp", "membrane-protein"]).toContain(p.kind);
+    }
   });
 
   it("strips markup from labels", () => {
@@ -112,13 +157,18 @@ describe("buildPhotoDiorama", () => {
     expect(indoor[1].scale).toBe(INTERIOR_BUILDING_SCALE);
     expect(indoor[2].count).toBe(8); // la gente no se toca
     expect(indoor[3].scale).toBe(2); // las columnas son arquitectura real de la sala
+    expect(indoor).toHaveLength(6);
+    for (const p of indoor.slice(4)) expect(["column", "arch"]).toContain(p.kind);
     const outdoor = buildPhotoDiorama(scene({ imageKind: "place", terrain: "city", props }), BACK).diorama!.props;
     expect(outdoor[0].scale).toBe(3);
     expect(outdoor[0].count).toBe(9);
   });
 
-  it("asks the model for few, well-scaled props and no exterior buildings indoors", () => {
-    expect(PHOTO_SYSTEM_PROMPT).toMatch(/POCOS props/);
+  it("asks for varied visible props and grouped repetitions without inventing details", () => {
+    expect(PHOTO_SYSTEM_PROMPT).toContain("8 a 14 props");
+    expect(PHOTO_SYSTEM_PROMPT).toContain("al menos 3 tipos");
+    expect(PHOTO_SYSTEM_PROMPT).toMatch(/count.*spread/);
+    expect(PHOTO_SYSTEM_PROMPT).toMatch(/no invent/i);
     expect(PHOTO_SYSTEM_PROMPT).toMatch(/interior/);
   });
 
@@ -251,6 +301,21 @@ describe("POST /api/diorama-from-image", () => {
     expect(res.status).toBe(200);
     expect((await res.json()).recreatable).toBe(true);
     expect(imageCalls).toEqual([]);
+  });
+
+  it("still serves legacy demo seeds offline but ignores legacy disk cache", async () => {
+    delete process.env.ANTHROPIC_API_KEY;
+    expect(photoKey(new URL(IMG))).toBe(`v2|${IMG}`);
+    const legacyKey = `v1|${IMG}`;
+    const result = buildPhotoDiorama(scene(), BACK);
+    await writeCacheDiorama(legacyKey, result);
+    expect((await post(req())).status).toBe(503);
+    await writeSeedDiorama(legacyKey, result);
+    const res = await post(req());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(result);
+    expect(imageCalls).toEqual([]);
+    expect(fake.calls).toEqual([]);
   });
 
   it("answers 503 when the AI is not configured and nothing is cached", async () => {

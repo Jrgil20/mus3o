@@ -15,6 +15,7 @@ import {
   BLOOD_CELLS,
   VALVE_TYPES,
   type Diorama,
+  type DioramaKind,
   type PhotoDioramaResponse,
 } from "@mus3o/shared";
 import { getClient } from "./claude";
@@ -29,8 +30,8 @@ import { resetBudgetForTesting, takeBudget } from "./budgetStore";
  * diorama: el cuadro queda normal, sin portal. Nunca se recrea la teoría de la sala, solo lo que la imagen muestra.
  */
 
-/** Versión del prompt: al cambiarla, la caché y las semillas anteriores dejan de valer. */
-const PROMPT_VERSION = "v1";
+/** Invalida la caché generada; conservamos las semillas revisadas de la demo v1. */
+const PROMPT_VERSION = "v2";
 const PHOTO_MODEL = () => process.env.ANTHROPIC_DIORAMA_MODEL || process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 /** Tope del archivo que se manda a Claude (base64 = +33 %; la API admite 5 MB por imagen). Las miniaturas de Wikimedia son de 960 px. */
 export const MAX_IMAGE_BYTES = 3_700_000;
@@ -114,7 +115,8 @@ export const PHOTO_SYSTEM_PROMPT = `Recreas en 3D de baja geometría la ESCENA q
    - Naturaleza: "tree" (count), "rock". Montañas, colinas, mar, río, desierto o ciudad NO son props: se expresan con "terrain" (plain, hills, mountains, coast, river, forest, city, interior, desert; microscópico: cellular, organic, vessel).
    - Ciencia (solo si la imagen es microscópica/anatómica): nucleus, mitochondrion, ribosome, rough-er, golgi, dna-helix, atp, membrane-protein, vesicle, blood-cell, heart-chamber-valve, vessel-mouth, node-pacemaker, muscle-wall, neuron, organ, microscope, flask, test-tube-rack.
 3. Posiciones: "pos" [x, z] en metros reflejando la composición de la imagen vista de frente: x de -14 (borde izquierdo) a 14 (derecho); z de -14 (al fondo, junto al horizonte) a 6 (primer plano). Deja libre z > 6. Lo que en la imagen está lejos va con z negativo; lo cercano, con z cercano a 0 o 6. Separa los grupos; no apiles todo en el centro.
-4. Mejor POCOS props bien escalados y bien ubicados (6 a 14) que muchos equivocados: si dudas de un elemento, no lo pongas. Un grupo grande es UN prop con "count" alto, no muchos props iguales. Nunca superes ${MAX_PROPS}.
+4. Construye una escena poblada y creíble: apunta a 8 a 14 props y al menos 3 tipos distintos cuando la imagen lo permita. Tras las figuras principales, revisa el primer plano, los laterales y el fondo: refleja el terreno, la vegetación, la arquitectura, los objetos y los grupos secundarios QUE SE VEAN. Mantén su escala relativa y posición.
+   - Cada multitud, formación o arboleda continua es UN prop con "count" y "spread"; separa grupos que ocupen zonas distintas. No inventes ni dupliques elementos para alcanzar la meta: si dudas, omítelos. Nunca superes ${MAX_PROPS}.
    - Escenas de interior o actos dentro de una sala (salón, congreso, taller): terrain "interior"; NO uses edificios de exterior ("house", "church", "tent", "ship") como mobiliario; la sala ya es el escenario. Usa personas ("figure" con pose "seated" o "standing"), "column" o "arch" solo si se ven, y "flag" para banderas.
 5. Colores: muestrea de la imagen (uniformes, velas, banderas, tierra, cielo). "palette" = suelo dominante, cielo/fondo y color más característico. "time" según la luz (day, sunset, night, storm).
 6. "label" (español, máx. 40 caracteres) en cada prop: qué representa en ESA imagen, sin inventar. No pongas nombres propios de personas, fechas ni lugares salvo que estén escritos en la imagen o en la lista de contexto Y lo que se ve lo respalde. No reconozcas personas por su cara.
@@ -139,7 +141,7 @@ export function photoUserPrompt(req: { title: string; roomTitle: string; concept
 // ---------------------------------------------------------------------------------------------
 /** Instancias totales máximas de una maqueta (count × props): mantiene el dibujo barato. */
 export const MAX_INSTANCES = 160;
-const MIN_PROPS = 3;
+const MIN_PROPS = 6;
 /** Edificios de exterior: en una escena de interior no son mobiliario, así que se reducen mucho. */
 const EXTERIOR_BUILDINGS = new Set(["house", "church", "tent", "ship"]);
 export const INTERIOR_BUILDING_SCALE = 0.6;
@@ -149,6 +151,45 @@ const asObj = (v: unknown): Record<string, unknown> => (v && typeof v === "objec
 
 /** Ruta del proxy de imágenes para el fondo: solo para una URL de Wikimedia ya validada. */
 export const backdropFor = (url: URL) => `/api/image/file?u=${encodeURIComponent(url.toString())}`;
+
+function scenery(terrain: Diorama["terrain"], kind: string): DioramaKind[] {
+  if (terrain === "interior" || kind === "interior") return ["column", "arch"];
+  if (terrain === "vessel" || terrain === "organic") return ["blood-cell", "muscle-wall"];
+  if (terrain === "cellular" || kind === "microscopic") return ["vesicle", "ribosome"];
+  if (terrain === "city") return ["column", "arch", "tree"];
+  if (terrain === "desert" || terrain === "mountains") return ["rock", "tree", "rock"];
+  return ["tree", "rock"];
+}
+
+/** Solo escenografía lateral: no inferir protagonistas, enlaces ni hechos de la sala. */
+function enrichScenery({ terrain, time, palette, props }: Diorama, kind: string) {
+  const seen = new Set(props.map((p) => p.kind));
+  const target = Math.min(MAX_PROPS, Math.max(MIN_PROPS, props.length + (seen.size === 1 ? 1 : 0)));
+  if (props.length >= target) return;
+
+  const options = scenery(terrain, kind);
+  // En costa, detrás de la orilla hay mar; en río, dejar libre el cauce central.
+  const depths = terrain === "coast" ? [-6, -2, 2, 6] : terrain === "river" ? [-13, -9, 6] : [-12, -7, -2, 3];
+  const tone = time === "night" || time === "storm" ? palette.sky : palette.ground;
+  let added = 0;
+  // Alternar los lados y recorrer varias profundidades antes de ocupar la segunda fila.
+  for (const edge of [12, 8]) {
+    for (let i = 0; i < depths.length * 2; i++) {
+      const z = depths[Math.floor(i / 2)];
+      const x = i % 4 === 0 || i % 4 === 3 ? -edge : edge;
+      if (props.some((p) => Math.hypot(p.pos[0] - x, p.pos[1] - z) < 3)) continue;
+      const next = options.find((k) => !seen.has(k)) ?? options[added % options.length];
+      props.push({
+        kind: next, pos: [x, z], count: 1, spread: 0, scale: z < -6 ? 0.8 : 0.65, rotY: 0, y: 0,
+        color: next === "tree" ? undefined : next === "arch" ? palette.accent : tone,
+        label: `Entorno: ${KIND_LABEL[next]}`,
+      });
+      seen.add(next);
+      added++;
+      if (props.length >= target) return;
+    }
+  }
+}
 
 /** Convierte la salida cruda de la herramienta en la respuesta del endpoint: valida, recorta y descarta lo irrecreable. */
 export function buildPhotoDiorama(raw: unknown, backdrop: string): PhotoDioramaResponse {
@@ -174,16 +215,22 @@ export function buildPhotoDiorama(raw: unknown, backdrop: string): PhotoDioramaR
     props,
   };
   const parsed = parseDiorama(parsedInput);
+  if (!parsed.props.length) return { recreatable: false, reason: "too-few-props" };
+  enrichScenery(parsed, kind);
   const indoors = parsed.terrain === "interior" || kind === "interior";
-  // Tope de instancias: se reducen proporcionalmente los grupos grandes.
-  const total = parsed.props.reduce((n, p) => n + p.count, 0);
-  const scale = total > MAX_INSTANCES ? MAX_INSTANCES / total : 1;
-  const finalProps = parsed.props
-    .map((p) => (scale < 1 ? { ...p, count: Math.max(1, Math.floor(p.count * scale)) } : p))
-    // Interior: un edificio de exterior nunca llena la sala (escala y cantidad acotadas).
-    .map((p) => (indoors && EXTERIOR_BUILDINGS.has(p.kind) ? { ...p, scale: Math.min(p.scale, INTERIOR_BUILDING_SCALE), count: Math.min(p.count, INTERIOR_BUILDING_MAX_COUNT) } : p));
-  if (finalProps.length < MIN_PROPS) return { recreatable: false, reason: "too-few-props" };
-  const diorama: Diorama = parseDiorama({ ...parsed, props: finalProps, backdrop });
+  for (const p of parsed.props) {
+    if (indoors && EXTERIOR_BUILDINGS.has(p.kind)) {
+      p.scale = Math.min(p.scale, INTERIOR_BUILDING_SCALE);
+      p.count = Math.min(p.count, INTERIOR_BUILDING_MAX_COUNT);
+    }
+  }
+  // Reservar una instancia por prop antes de repartir el resto evita exceder el tope por redondeo.
+  const available = MAX_INSTANCES - parsed.props.length;
+  const extras = parsed.props.reduce((n, p) => n + p.count - 1, 0);
+  if (extras > available) {
+    for (const p of parsed.props) p.count = 1 + Math.floor(((p.count - 1) * available) / extras);
+  }
+  const diorama = parseDiorama({ ...parsed, backdrop });
   return { recreatable: true, reason, diorama };
 }
 
@@ -274,7 +321,7 @@ export const photoKey = (url: URL) => `${PROMPT_VERSION}|${url.toString()}`;
 
 /** Semilla (repo) → memoria → caché en disco; `undefined` = no se sabe todavía. */
 export async function lookupPhotoDiorama(key: string): Promise<PhotoDioramaResponse | undefined> {
-  const seeded = await readSeedDiorama(key);
+  const seeded = (await readSeedDiorama(key)) ?? (await readSeedDiorama(key.replace(/^v2\|/, "v1|")));
   if (seeded) return seeded;
   const hit = memory.get(key);
   if (hit) return hit;
