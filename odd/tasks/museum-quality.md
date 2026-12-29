@@ -11,6 +11,9 @@
 - **S3 — La generación dinámica no crashea ni produce basura.** Cita: «generacion dinamica pero a veces crashea y genera una mierda». Aceptación: el pipeline completo (request → stream del modelo → parser DSL → saneo/enriquecido → eventos → cliente) tolera salida truncada, malformada, duplicada o gigante sin lanzar excepciones sin capturar ni emitir salas/grafo inválidos; hay tests de regresión con streams falsos y la UI muestra error/recuperación, nunca pantalla trabada.
 - **S4 — Mundos vivos más ricos.** Cita: «a que mundos vivo pero aunlgunos son tan basicos que solo tienen un personaje y ya». Aceptación: los dioramas recreados desde la foto (`POST /api/diorama-from-image`) exigen una escena poblada (varios props y tipos, objetivo 8–14 props, entorno y detalles visibles) y un relleno determinista coherente con terreno/paleta corrige escenas demasiado pobres; tests, saneado tolerante y docs actualizados; sin romper privacidad (el cliente no envía conceptos de apuntes).
 - **S5 — Orquestación y presupuesto.** Cita: «usaremos entre standar y hig de perplexity … casi toda la generacion estandar capaz algo del 3d se lo delegas a astra … define un budge realista para completar las tareas asignadas considerando que quiero gastar de perplexity y usarte al minimo». Aceptación: el trabajo lo hacen sesiones de Perplexity standard/high; el orquestador solo planifica, lanza, revisa, verifica y commitea; gasto real medido como diferencia de «Perplexity for Engineering» (`perplexity computer usage --json`); tope total 5,000 créditos; saldo regular (2,417.44) y uso semanal intactos; sin GPU ni automations.
+- **S6 — Colisiones que no den asco.** Cita: «las coliciones aun son un asco». Aceptación: movimiento del jugador (museo, lobby, pasillos y dioramas) con colisión círculo-vs-caja robusta, deslizamiento suave por paredes y esquinas sin engancharse, sin atravesar muros/objetos a velocidad de carrera (subpasos/swept), sin penetrar pedestales/columnas/puertas/centerpieces, despenetración estable si aparece dentro de un collider y colliders del diorama coherentes con el radio del jugador; pruebas deterministas de deslizamiento, esquinas, túnel, despenetración y diorama; docs actualizadas.
+- **S7 — Aris con movimiento vivo.** Cita: «el asistente aris se mueve de forma super estatica». Aceptación: seguimiento con física suave (muelle amortiguado/inercia, límites de velocidad y aceleración), ladeo/inclinación según el movimiento, cambio de hombro en arco suave con evitación de obstáculos, reacciones a escuchar/hablar/pensar/reposo y aparición/transición sin pop; sin allocations por frame; pruebas puras de la dinámica y typecheck/build.
+- **S8 — Optimización y ocultamiento de cara al usuario.** Cita: «no hay tecnicas de optimizacion ni de ocultamiento de cara al usurio». Aceptación: transiciones/placeholders que ocultan pop-in (imágenes, modelos GLB, cambios de LOD, Aris, carga inicial), precarga de salas adyacentes, menos trabajo por frame/GC y pausa cuando la pestaña está oculta; técnicas documentadas en docs; pruebas de helpers puros y build/typecheck.
 
 ## Tareas
 
@@ -22,8 +25,11 @@ Presupuesto: **tope duro 5,000 créditos Engineering** (~6.3 % de los 79,225.90 
 | T2 | Piezas 3D reconocibles: vocabulario de biblioteca, `library gaps`, recetas deterministas | S1 | **standard** (Claude Opus 5.6) | 1,400 | 40m | done | `ed731a8` |
 | T3 | Generación dinámica y flujo inicial a prueba de fallos (crash/basura/trabado) | S2, S3 | **standard** (Claude Opus 5.6) | 1,600 | 45m | done | `91b67db` |
 | T4 | Reserva: revisión, arreglos de regresiones y cierre | S1–S4 | **standard** | 1,200 | 30m | no usada | — |
+| T5 | Colisiones robustas (museo, lobby, pasillos, dioramas) | S6 | **standard** (Claude Opus 5.6) | 1,000 | 35m | pending | — |
+| T6 | Aris con movimiento vivo | S7 | **standard** (Claude Opus 5.6) | 900 | 30m | pending | — |
+| T7 | Ocultamiento y rendimiento percibido | S8 | **standard** (Claude Opus 5.6) | 1,000 | 35m | pending | — |
 
-Suma de topes: 800 + 1,400 + 1,600 + 1,200 = **5,000 créditos**. El agente de cada sesión no hace commits ni push: el orquestador revisa el diff, corre los tests, commitea por unidad en `feat/museum-quality` y actualiza este documento. Arranque: solo se lanza la siguiente sesión después de verificar e integrar la anterior; si una sesión se pasa de su tope o el diff no sirve, se detiene (`perplexity computer session stop --yes <id>`) y se re-encuadra con la reserva.
+Suma de topes: 800 + 1,400 + 1,600 + 1,200 = **5,000 créditos**. Ronda 2 (S6–S8): se reasigna la reserva T4 no usada; topes T5 1,000 + T6 900 + T7 1,000 = **2,900**; con lo ya gastado (1,684.92) el máximo acumulado sería **4,584.92**, dejando un colchón de 415.08 dentro del tope de 5,000. El agente de cada sesión no hace commits ni push: el orquestador revisa el diff, corre los tests, commitea por unidad en `feat/museum-quality` y actualiza este documento. Arranque: solo se lanza la siguiente sesión después de verificar e integrar la anterior; si una sesión se pasa de su tope o el diff no sirve, se detiene (`perplexity computer session stop --yes <id>`) y se re-encuadra con el colchón.
 
 ## Log
 
@@ -104,3 +110,12 @@ Qué hace que queme más o menos
 - Verificación del orquestador: shared **154/154** (8 archivos), server **351/351** (28), web **900/900** (80), `npm run typecheck` limpio y `npm run build` completo OK (solo aviso preexistente de tamaño de chunks). Commit T3: `91b67db`.
 - T4 no lanzada: sin regresiones ni pendientes bloqueantes; gasto total 1,684.92 de 5,000. Pendientes honestos: validación manual en navegador del flujo en vivo (cancelar/saltar/descenso) y de la generación con IA real (no hay `ANTHROPIC_API_KEY` local); push/PR de `feat/museum-quality` quedan a decisión del usuario.
 - Mirror Engram: pendiente (herramientas no disponibles).
+
+### L9 — Segunda ronda: colisiones, Aris y ocultamiento (2026-12-29, orquestador)
+
+Pedido del usuario (verbatim):
+
+> que mieda, las coliciones aun son un asco el asistente aris se mueve de forma super estatica no hay tecnicas de optimizacion ni de ocultamiento de cara al usurio
+
+- Continúa la misma rama y el mismo tope de 5,000 créditos (gastados 1,684.92; restan 3,315.08 del tope). Nueva ronda con tres sesiones standard: T5 colisiones (tope 1,000, 35m), T6 Aris (900, 30m), T7 ocultamiento/rendimiento percibido (1,000, 35m); máximo acumulado 4,584.92 y colchón 415.08.
+- Diagnóstico de partida: `moveWithCollisions` compara AABB cuadrados (esquinas invisibles), no hace subpasos ni despenetración (ignora todas las cajas en las que ya está), y en dioramas `dioramaBoxes` resta radio al collider mientras `moveWithCollisions` lo vuelve a sumar; Aris es un holograma con lerp exponencial y bobbing (sin inercia, ladeo ni transición de hombro en arco); las imágenes/modelos/LOD/arranque usan `Suspense fallback={null}` y swaps instantáneos (pop-in) sin placeholders ni fades, y no hay pausa al ocultar la pestaña.
