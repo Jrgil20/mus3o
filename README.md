@@ -19,7 +19,8 @@
 <p align="center">
   <strong>Transforma apuntes de estudio y temas complejos en palacios de la memoria 3D explorables en primera persona.</strong><br/>
   Basado en el método de Loci, modelos 3D dinámicos, dioramas inmersivos y repaso espaciado con validación criptográfica y estricta disciplina de costos.<br/>
-  🌐 <strong>Deploy en producción:</strong> <a href="https://mus3o.onrender.com/">https://mus3o.onrender.com/</a>
+  🌐 <strong>Probar ahora:</strong> <a href="https://mus3o.onrender.com/">https://mus3o.onrender.com/</a> · <strong>Código:</strong> <a href="https://github.com/Jrgil20/mus3o">github.com/Jrgil20/mus3o</a><br/>
+  ✅ <strong>Estado de entrega:</strong> versión mejorada y verificada, lista para aprobar la entrega.
 </p>
 
 ---
@@ -47,6 +48,14 @@
 - **Curva de Olvido y Examen:** Algoritmo mnemotécnico que calcula qué conceptos requieren repaso. Al dominar una sala, desbloqueas su llave dorada para abrir las puertas hacia salas avanzadas.
 - **Aris (Guía Inteligente):** Un asistente de estudio que te acompaña en el recorrido, orientándote mediante síntesis de voz y respuestas contextuales ultra-rápidas.
 - **Trazabilidad Epistémica:** Cada concepto cita directamente el fragmento exacto de los apuntes originales; el servidor valida mecánicamente su veracidad contra el texto fuente.
+
+## ✨ Novedades de esta versión
+
+- **Ejemplos hardcodeados reformulados:** los museos listos y las demos se pueden recorrer sin IA ni costo por usuario. Arquitectura de Computadores, Biología Celular e Imperio Romano pasaron a **5 salas y 20 conceptos** cada uno (con diorama estático y modelos procedurales propios); Historia de la Computación (12 salas) e Infecciones osteoarticulares (8 salas, 49 conceptos) siguen como recorridos estrella. `?demo=ia` es ahora un museo técnico real de clasificación con red neuronal, `?demo=historia` suma 4 dioramas y `?demo=medicina` usa 14 modelos procedurales.
+- **Colisiones sólidas:** movimiento círculo-vs-forma con subpasos, deslizamiento en paredes/esquinas, despenetración y colliders ajustados a pedestales, arcos, logo del lobby y dioramas.
+- **Aris con movimiento vivo:** muelle crítico con inercia y límites, ladeo, cambio de hombro en arco que evita obstáculos, gestos según actividad y transiciones sin pop.
+- **Rendimiento percibido:** placeholders y fundidos en cuadros/modelos/salas, velo de carga inicial, precarga de salas vecinas y pausa del render con la pestaña oculta.
+- **Museos de la comunidad:** comparte un museo con enlace corto (`/m/<id>`) y aparece en la portada.
 
 ---
 
@@ -77,37 +86,45 @@ Diseñado bajo el principio de que **la IA razona y el código ensambla**, mus3o
 
 ```bash
 # 1. Clona el repositorio y entra al directorio
-git clone https://github.com/platanus-hack/platanus-hack-26-ve-team-5.git
-cd platanus-hack-26-ve-team-5
+git clone https://github.com/Jrgil20/mus3o.git
+cd mus3o
 
-# 2. Configura las variables de entorno
+# 2. Configura las variables de entorno (opcional)
 cp .env.example .env
-# Añade tu ANTHROPIC_API_KEY (opcional: POLY_PIZZA_API_KEY)
-# Sin API key: opera automáticamente con mocks interactivos y demos precargadas.
+# Añade ANTHROPIC_API_KEY solo si quieres generar museos con IA o dioramas desde foto.
+# Sin API key funcionan los museos listos, los ?demo=..., el lobby y «Construir offline».
 
 # 3. Instala dependencias y corre en desarrollo
-pnpm install
-pnpm run dev
+npm install
+npm run dev
 ```
 
 La aplicación web estará disponible en `http://localhost:5173` y el servidor en `http://localhost:3001`.
 
-También puedes acceder a la versión desplegada en vivo en [https://mus3o.onrender.com/](https://mus3o.onrender.com/).
+Para correr el build de producción en local (un solo servidor en el puerto 3001):
+
+```bash
+npm run build
+npm start
+# abre http://localhost:3001
+```
+
+También puedes acceder a la versión desplegada en vivo en [https://mus3o.onrender.com/](https://mus3o.onrender.com/). Para correr las pruebas: `npm test -w @mus3o/shared`, `npm test -w @mus3o/server`, `npm test -w @mus3o/web` y `npm run typecheck`.
 
 ### 🎮 Demos Rápidas (Parámetros de URL)
 
-Puedes probar de inmediato palacios precargados y mecánicas avanzadas agregando parámetros a la URL:
+Puedes probar de inmediato los ejemplos hardcodeados y mecánicas avanzadas agregando parámetros a la URL:
 
 | Parámetro | Experiencia |
 |---|---|
-| `?demo` | Museo de prueba general precargado |
-| `?demo=historia` | Palacio histórico con diorama inmersivo ("Entrar al cuadro" con `E`) |
-| `?demo=ia` | Museo técnico sobre conceptos y redes de Inteligencia Artificial |
-| `?demo=medicina` | Recorrido anatómico y farmacológico |
+| `?demo` | Biología celular en 5 salas y 25 conceptos (mismos apuntes que «Construir offline») |
+| `?demo=ia` | Museo técnico de IA: clasificador de frutas, 4 salas, 16 piezas y diorama de red neuronal |
+| `?demo=historia` | Independencia de Venezuela: 4 salas, 12 piezas y 4 dioramas (Carabobo, Boyacá, Angostura, Maracaibo) |
+| `?demo=medicina` | Corazón, célula y neurona: 3 salas y 14 modelos procedurales con dioramas |
 | `?demo=dungeon` | Integración del generador procedural de mazmorras medievales |
-| `?demo=compuesto` | Composición modular de dioramas por biblioteca |
+| `?demo=compuesto` | Composición modular de dioramas por biblioteca (8 salas, 38 piezas) |
 
-En la portada también hay **museos listos** que se abren al instante, sin IA. Entre ellos, **Infecciones osteoarticulares**: 8 salas y 49 conceptos generados desde un PDF real de pediatría, con la cita de cada concepto.
+En la portada también hay **5 museos listos** que se abren al instante, sin IA ni costo por usuario: **Por amor al arte: Historia de la Computación** (12 salas), **Infecciones osteoarticulares** (8 salas y 49 conceptos con citas de un PDF real de pediatría), **Arquitectura de Computadores**, **Biología Celular** e **Imperio Romano** (estos tres con 5 salas, 20 conceptos y diorama estático cada uno).
 
 ---
 
@@ -118,7 +135,7 @@ Toda la especificación técnica vive en el directorio [`docs/`](./docs/README.m
 | Documento | Enfoque |
 |---|---|
 | [arquitectura.md](./docs/arquitectura.md) | Visión holística del monorepo, ciclo de datos y separación por capas |
-| [catalogo-optimizaciones.md](./docs/catalogo-optimizaciones.md) | **18 optimizaciones activas implementadas** (LLM, red, WebGL/Three.js, frontend y almacenamiento) |
+| [catalogo-optimizaciones.md](./docs/catalogo-optimizaciones.md) | **22 optimizaciones activas implementadas** (LLM, red, WebGL/Three.js, frontend y almacenamiento) |
 | [reporte-costos-y-ahorros.md](./docs/reporte-costos-y-ahorros.md) | Tarifas de Anthropic, métricas reales medidas y proyección de escala |
 | [servidor.md](./docs/servidor.md) | Endpoints Express, DSL, rate limits, prompts, assets y deduplicación |
 | [frontend.md](./docs/frontend.md) | React Three Fiber, Zustand, HUD, shaders y controles de cámara |
@@ -157,6 +174,19 @@ Toda la especificación técnica vive en el directorio [`docs/`](./docs/README.m
 - **KayKit Dungeon Asset Pack (1.1):** Creado por **Kay Lousberg** ([kaylousberg.com](https://www.kaylousberg.com)), bajo licencia [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 - **Poly Pizza Assets:** Modelos 3D bajo licencias [CC0](https://creativecommons.org/publicdomain/zero/1.0/) y [CC-BY](https://creativecommons.org/licenses/by/3.0/) (con crédito automático en el HUD).
 - **Git LFS:** Fuentes, texturas y modelos binarios gestionados bajo Git LFS. Detalle en [ASSETS.md](./ASSETS.md).
+
+---
+
+## 📬 Entrega y contacto
+
+- **Probar:** [https://mus3o.onrender.com/](https://mus3o.onrender.com/)
+- **Código:** [https://github.com/Jrgil20/mus3o](https://github.com/Jrgil20/mus3o)
+- **Estado:** versión mejorada y verificada, lista para revisar y aprobar la entrega. Los ejemplos públicos (museos destacados y demos) funcionan hardcodeados, sin IA de pago ni API key.
+- **Contacto:** Jesús Gil — [jrgil.20@est.ucab.edu.ve](mailto:jrgil.20@est.ucab.edu.ve)
+
+**Para enviar por correo:** usa el asunto «mus3o — museo 3D para estudiar tus apuntes» e incluye este texto listo:
+
+> Te comparto **mus3o**, un museo 3D interactivo que convierte apuntes o temas de estudio en salas explorables en primera persona. Puedes probarlo sin instalar nada en https://mus3o.onrender.com/ (entra directo a un museo listo o usa `?demo=ia`, `?demo=historia` o `?demo=medicina`; no hace falta IA ni API key). El código está en https://github.com/Jrgil20/mus3o y en el README están las instrucciones para correrlo en local (`npm install && npm run dev`, o `npm run build && npm start`). Quedo atento a tus comentarios para aprobar la entrega.
 
 ---
 

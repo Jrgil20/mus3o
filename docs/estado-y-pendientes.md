@@ -57,18 +57,16 @@ Ordenado por impacto en la demo:
 2. **Extracción de `docx`, `xlsx` y `csv` en el navegador.** El contrato ya los admite. Hoy el input acepta solo `.txt` y `.md`.
 3. **Tope diario y caché en memoria.** Se pierden al reiniciar el servidor. Para la demo basta; para producción harían falta almacenamiento persistente.
 
-## 4. Pendiente de entrega (checklist del evento)
-
-Según `CLAUDE.md` y el README del evento. Estos son archivos de entrega, no código:
+## 4. Entrega (checklist actualizado 2026-12-29)
 
 | Ítem | Estado observado |
 |---|---|
-| `platanus-hack-project.jsonc`: nombre, one-liner, descripción en español y `deploy-url` | ❌ Quedan `<FILL THIS>` en los cuatro campos |
-| `project-description.md` con la descripción real | ❌ Sigue el texto de plantilla |
-| `project-logo.png` de 1000×1000, ≤ 500 KB | ⚠️ Revisar. Existe `project-logo.png`, pero no se verificó su tamaño |
-| `README.md` conciso | ✅ Actualizado y limpio |
-| Deploy desde el repo personal espejo | ❌ No hay URL de despliegue todavía |
-| `main` con la última versión estable | ❌ Pendiente de checkpoint (`dev` → `main`) |
+| `platanus-hack-project.jsonc`: nombre, one-liner, descripción en español y `deploy-url` | ✅ Completo (`mus3o`, descripción real y `https://mus3o.onrender.com/`) |
+| `project-description.md` con la descripción real | ✅ Completo, con enlaces al despliegue y al repo `Jrgil20/mus3o` |
+| `project-logo.png` de 1000×1000, ≤ 500 KB | ⚠️ Archivo de 41 KB (< 500 KB); dimensiones no verificadas para no abrir el asset binario |
+| `README.md` conciso | ✅ Actualizado con novedades, demos, instrucciones de ejecución y sección de entrega/contacto |
+| Deploy desde el repo personal espejo | ✅ Activo en `https://mus3o.onrender.com/` (`/api/health` OK) y desplegando desde `main` |
+| `main` con la última versión estable | ✅ Fast-forward a la versión mejorada (colisiones, Aris, rendimiento percibido, ejemplos hardcodeados reformulados); verificado con 1.465 pruebas, typecheck y build |
 
 ## 5. Discrepancias conocidas (documentación vs código)
 

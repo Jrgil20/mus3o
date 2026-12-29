@@ -6,7 +6,7 @@
 
 > **Platanus Hack 26 — Caracas (46 horas)**  
 > **Track:** 🧊 Three-Dimensional  
-> **Despliegue:** [mus3o.onrender.com](https://mus3o.onrender.com/) · **Código:** [Repositorio GitHub](https://github.com/platanus-hack/platanus-hack-26-ve-team-5)  
+> **Despliegue:** [mus3o.onrender.com](https://mus3o.onrender.com/) · **Código:** [Repositorio GitHub](https://github.com/Jrgil20/mus3o)  
 
 ---
 

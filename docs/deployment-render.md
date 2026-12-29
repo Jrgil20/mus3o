@@ -39,12 +39,12 @@ El repositorio incluye el archivo [`render.yaml`](../render.yaml) configurado pa
 
 1. Inicia sesión en tu cuenta de [Render Dashboard](https://dashboard.render.com/).
 2. Haz clic en **New +** y selecciona **Blueprint**.
-3. Conecta el repositorio: `platanus-hack/platanus-hack-26-ve-team-5`.
+3. Conecta el repositorio: `Jrgil20/mus3o`.
 4. Render detectará automáticamente el archivo `render.yaml`:
    - **Service Name:** `mus3o`
    - **Environment:** `Node`
    - **Plan:** `Starter` ($7/mes, cubierto por tus créditos)
-   - **Branch:** `dev` (o la rama que desees)
+   - **Branch:** `main`
 5. En la sección de variables de entorno protegidas (`sync: false`), Render te solicitará ingresar:
    - **`ANTHROPIC_API_KEY`**: Pega tu clave de Anthropic (`sk-ant-api03-...`).
 6. Haz clic en **Apply**.
@@ -62,7 +62,7 @@ Si prefieres crearlo manualmente desde el dashboard:
 3. Configura los siguientes campos:
    - **Name:** `mus3o`
    - **Region:** `Oregon (US West)` o la más cercana
-   - **Branch:** `dev`
+   - **Branch:** `main`
    - **Runtime:** `Node`
    - **Build Command:** `corepack enable && pnpm install && pnpm run build`
    - **Start Command:** `node apps/server/dist/index.js`
