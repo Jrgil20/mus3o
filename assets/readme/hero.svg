@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="372" viewBox="0 0 840 372" role="img" aria-label="mus3o: Pega tus apuntes y recórrelos como un museo 3D: cada concepto es un objeto sobre su pedestal.">
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="328" viewBox="0 0 840 328" role="img" aria-label="mus3o: Pega tus apuntes y recórrelos como un museo 3D: cada concepto es un objeto sobre su pedestal.">
 <title>mus3o: Pega tus apuntes y recórrelos como un museo 3D: cada concepto es un objeto sobre su pedestal.</title>
 <style>
 svg{font-family:'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif}
@@ -7,7 +7,7 @@ svg{font-family:'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 <g class="ui">
-<rect x=".5" y=".5" width="839" height="371" rx="10" fill="#08090c" stroke="#232833"/>
+<rect x=".5" y=".5" width="839" height="327" rx="10" fill="#08090c" stroke="#232833"/>
 <text class="key" style="animation-delay:0ms" x="44.0" y="66" font-size="13.0" fill="#f0a44b" font-family="Consolas,'DejaVu Sans Mono',Menlo,monospace">1</text>
 <text class="key" style="animation-delay:45ms" x="52.1" y="66" font-size="13.0" fill="#f0a44b" font-family="Consolas,'DejaVu Sans Mono',Menlo,monospace">.</text>
 <text class="key" style="animation-delay:90ms" x="60.1" y="66" font-size="13.0" fill="#f0a44b" font-family="Consolas,'DejaVu Sans Mono',Menlo,monospace">e</text>
@@ -33,18 +33,18 @@ svg{font-family:'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif}
 <text class="key" style="animation-delay:1215ms" x="261.6" y="66" font-size="13.0" fill="#f0a44b" font-family="Consolas,'DejaVu Sans Mono',Menlo,monospace">2</text>
 <text class="key" style="animation-delay:1260ms" x="269.7" y="66" font-size="13.0" fill="#f0a44b" font-family="Consolas,'DejaVu Sans Mono',Menlo,monospace">6</text>
 <rect class="caret" x="281.7" y="55" width="7" height="14" fill="#f0a44b"/>
-<text x="44" y="136" font-size="56" fill="#f2f5f9" class="rise" font-weight="700">mus3o</text>
-<g class="rise" style="animation-delay:300ms"><text x="44" y="175.55" font-size="19" fill="#98a2b3">Pega tus apuntes y recórrelos como un</text></g>
-<g class="rise" style="animation-delay:460ms"><text x="44" y="203.1" font-size="19" fill="#98a2b3">museo 3D: cada concepto es un objeto</text></g>
-<g class="rise" style="animation-delay:620ms"><text x="44" y="230.65" font-size="19" fill="#98a2b3">sobre su pedestal.</text></g>
+<text x="44" y="108" font-size="28" fill="#f2f5f9" class="rise" font-weight="700">mus3o</text>
+<g class="rise" style="animation-delay:300ms"><text x="44" y="144.65" font-size="17" fill="#98a2b3">Pega tus apuntes y recórrelos como un museo</text></g>
+<g class="rise" style="animation-delay:460ms"><text x="44" y="169.3" font-size="17" fill="#98a2b3">3D: cada concepto es un objeto sobre su</text></g>
+<g class="rise" style="animation-delay:620ms"><text x="44" y="193.95" font-size="17" fill="#98a2b3">pedestal.</text></g>
 <g class="grow">
-<rect x="44.0" y="324" width="732.0" height="5" fill="#3178c6"/>
-<rect x="776.0" y="324" width="18.7" height="5" fill="#663399"/>
+<rect x="44.0" y="280" width="732.0" height="5" fill="#3178c6"/>
+<rect x="776.0" y="280" width="18.7" height="5" fill="#663399"/>
 </g>
-<circle cx="48.0" cy="345" r="4" fill="#3178c6"/><text x="58" y="349" font-size="12" fill="#98a2b3">TypeScript 97 %</text>
-<circle cx="236.0" cy="345" r="4" fill="#663399"/><text x="246" y="349" font-size="12" fill="#98a2b3">CSS 2 %</text>
+<circle cx="48.0" cy="301" r="4" fill="#3178c6"/><text x="58" y="305" font-size="12" fill="#98a2b3">TypeScript 97 %</text>
+<circle cx="236.0" cy="301" r="4" fill="#663399"/><text x="246" y="305" font-size="12" fill="#98a2b3">CSS 2 %</text>
 </g>
-<svg x="440" y="18" width="382" height="286" viewBox="0 0 360 270">
+<svg x="472" y="16" width="324" height="243" viewBox="0 0 360 270">
 <style>
 @keyframes art-up{0%{transform:translateY(26px);opacity:0}9%,90%{transform:none;opacity:1}100%{transform:translateY(26px);opacity:0}}
 .art-room{animation:art-up 12s ease-in-out infinite}
