@@ -1,0 +1,138 @@
+{
+  "repo": "Jrgil20/mus3o",
+  "lang": "es",
+  "accent": "amber",
+  "motif": "blueprint",
+  "title": "mus3o",
+  "tagline": {
+    "text": "Pega tus apuntes y recórrelos como un museo 3D: cada concepto es un objeto sobre su pedestal.",
+    "evidence": {
+      "file": "README.md",
+      "quote": "**Cada concepto es un objeto** sobre su pedestal."
+    }
+  },
+  "badge": {
+    "text": "1.er lugar · Platanus Hack 26",
+    "evidence": {
+      "file": "README.md",
+      "quote": "PROYECTO GANADOR DEL 1ER LUGAR GENERAL — PLATANUS HACK 26"
+    }
+  },
+  "tour": [
+    {
+      "image": "docs/screenshots/02-museo-desde-tus-apuntes.jpg",
+      "caption": "Un PDF de pediatría convertido en un museo de 8 salas"
+    },
+    {
+      "image": "docs/screenshots/03-sala-por-dentro.jpg",
+      "caption": "Una sala por dentro, con Aris como guía"
+    },
+    {
+      "image": "docs/screenshots/04-ficha-con-cita.jpg",
+      "caption": "Cada ficha cita la línea de tus apuntes de donde sale"
+    },
+    {
+      "image": "docs/screenshots/05-mundo-vivo.jpg",
+      "caption": "Un mundo recreado desde una pintura real"
+    },
+    {
+      "image": "docs/screenshots/06-curva-del-olvido.jpg",
+      "caption": "Lo que no repasas se agrieta y se rompe"
+    }
+  ],
+  "terminal": [],
+  "flow": [
+    {
+      "title": "Tus apuntes",
+      "detail": "Pegas texto o adjuntas un PDF",
+      "evidence": {
+        "file": "README.md",
+        "quote": "Pegas tus apuntes o adjuntas un PDF."
+      }
+    },
+    {
+      "title": "Guion compacto",
+      "detail": "La IA escribe un DSL breve",
+      "evidence": {
+        "file": "README.md",
+        "quote": "la IA produce un DSL compacto"
+      }
+    },
+    {
+      "title": "Museo 3D",
+      "detail": "El servidor lo traduce a salas y grafos",
+      "evidence": {
+        "file": "README.md",
+        "quote": "que el servidor traduce a geometría 3D y grafos"
+      }
+    },
+    {
+      "title": "Recorrido",
+      "detail": "Aris te acompaña y responde con voz",
+      "evidence": {
+        "file": "README.md",
+        "quote": "Un asistente de estudio que te acompaña en el recorrido, orientándote mediante síntesis de voz"
+      }
+    },
+    {
+      "title": "Repaso",
+      "detail": "La curva del olvido dice qué repasar",
+      "evidence": {
+        "file": "README.md",
+        "quote": "Algoritmo mnemotécnico que calcula qué conceptos requieren repaso."
+      }
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Tokens que escribe la IA para generar un museo",
+      "before": {
+        "label": "JSON completo",
+        "value": 10900
+      },
+      "after": {
+        "label": "DSL compacto",
+        "value": 1800
+      },
+      "note": "Cifras aproximadas del propio proyecto.",
+      "evidence": {
+        "file": "README.md",
+        "quote": "En lugar de generar JSON procedural masivo (~10.900 tokens), la IA produce un DSL compacto (~1.800 tokens)"
+      }
+    },
+    {
+      "label": "equipos compitieron; mus3o quedó primero",
+      "value": 22,
+      "evidence": {
+        "file": "README.md",
+        "quote": "(#1 de 22 equipos)"
+      }
+    },
+    {
+      "label": "museos listos para entrar sin IA ni costo",
+      "value": 5,
+      "evidence": {
+        "file": "README.md",
+        "quote": "**5 museos listos** que se abren al instante, sin IA ni costo por usuario"
+      }
+    }
+  ],
+  "links": [
+    {
+      "text": "Probar en vivo",
+      "url": "https://mus3o.onrender.com/"
+    },
+    {
+      "text": "Inicio rápido",
+      "url": "#-inicio-rápido"
+    },
+    {
+      "text": "Demos",
+      "url": "#-demos-rápidas-parámetros-de-url"
+    },
+    {
+      "text": "Documentación",
+      "url": "#-documentación-técnica"
+    }
+  ]
+}

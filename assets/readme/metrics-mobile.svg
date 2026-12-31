@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="281" viewBox="0 0 420 281" role="img" aria-label="Tokens que escribe la IA para generar un museo: JSON completo 10.900, DSL compacto 1.800. Cifras aproximadas del propio proyecto. · 22 equipos compitieron; mus3o quedó primero · 5 museos listos para entrar sin IA ni costo">
+<title>Tokens que escribe la IA para generar un museo: JSON completo 10.900, DSL compacto 1.800. Cifras aproximadas del propio proyecto. · 22 equipos compitieron; mus3o quedó primero · 5 museos listos para entrar sin IA ni costo</title>
+<style>
+svg{font-family:'Segoe UI',Ubuntu,'Helvetica Neue',Arial,sans-serif}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}.rise{animation:rise .7s ease-out backwards}
+@keyframes bar{0%{transform:scaleX(0)}14%,100%{transform:none}}.bar{transform-origin:24px 0;animation:bar 9s ease-out infinite backwards}
+@media (prefers-color-scheme:light){.ui [fill="#08090c"]{fill:#ffffff}.ui [fill="#f2f5f9"]{fill:#1f2328}.ui [fill="#98a2b3"]{fill:#59636e}.ui [fill="#7d8696"]{fill:#656d76}.ui [stroke="#232833"]{stroke:#d1d9e0}.ui [fill="#151922"]{fill:#e6eaef}.ui [fill="#6b7588"]{fill:#6e7781}.ui [fill="#f0a44b"]{fill:#9a5200}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<g class="ui">
+<rect x=".5" y=".5" width="419" height="280" rx="10" fill="#08090c" stroke="#232833"/>
+<text x="24" y="38" font-size="16" fill="#f2f5f9" font-weight="600">Tokens que escribe la IA para generar un</text>
+<text x="24" y="62" font-size="16" fill="#f2f5f9" font-weight="600">museo</text>
+<text x="24" y="88" font-size="13" fill="#98a2b3">JSON completo</text><text x="396" y="88" font-size="15" fill="#98a2b3" text-anchor="end" font-weight="700">10.900</text>
+<rect x="24" y="96" width="372" height="8" rx="4" fill="#151922"/><rect class="bar" style="animation-delay:0s" x="24" y="96" width="372.0" height="8" rx="4" fill="#6b7588"/>
+<text x="24" y="122" font-size="13" fill="#98a2b3">DSL compacto</text><text x="396" y="122" font-size="15" fill="#f2f5f9" text-anchor="end" font-weight="700">1.800</text>
+<rect x="24" y="130" width="372" height="8" rx="4" fill="#151922"/><rect class="bar" style="animation-delay:0.35s" x="24" y="130" width="61.4" height="8" rx="4" fill="#f0a44b"/>
+<text x="24" y="157" font-size="12" fill="#7d8696">Cifras aproximadas del propio proyecto.</text>
+<g class="rise" style="animation-delay:0.00s"><text x="24" y="217" font-size="34" fill="#f0a44b" font-weight="700">22</text>
+<text x="24" y="239" font-size="13" fill="#98a2b3">equipos compitieron;</text>
+<text x="24" y="255" font-size="13" fill="#98a2b3">mus3o quedó primero</text>
+</g>
+<g class="rise" style="animation-delay:0.15s"><text x="210" y="217" font-size="34" fill="#f0a44b" font-weight="700">5</text>
+<text x="210" y="239" font-size="13" fill="#98a2b3">museos listos para</text>
+<text x="210" y="255" font-size="13" fill="#98a2b3">entrar sin IA ni costo</text>
+</g>
+</g>
+</svg>

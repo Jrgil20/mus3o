@@ -1,10 +1,27 @@
 # mus3o · team-5 🏆 1er Lugar General (Ganador Platanus Hack 26)
 
-[![Ganador 1er Lugar](https://img.shields.io/badge/%F0%9F%8F%86%20Platanus%20Hack%2026-1er%20Lugar%20(%231%20de%2022)-gold?style=for-the-badge)](https://hack.platan.us/) [![Demo en vivo](https://img.shields.io/badge/Demo%20en%20vivo-mus3o.onrender.com-success?style=for-the-badge)](https://mus3o.onrender.com/) ![Track](https://img.shields.io/badge/Track-Three--Dimensional-orange?style=for-the-badge) ![React](https://img.shields.io/badge/React%20Three%20Fiber-3D-blue?style=for-the-badge) ![Anthropic](https://img.shields.io/badge/Anthropic-Claude%205.5-black?style=for-the-badge)
+<!-- animated-readme:start -->
+<a href="https://mus3o.onrender.com/">
+<picture>
+  <source media="(max-width: 600px)" srcset="./assets/readme/hero-mobile.svg" />
+  <img src="./assets/readme/hero.svg" width="100%" alt="mus3o: Pega tus apuntes y recórrelos como un museo 3D: cada concepto es un objeto sobre su pedestal." />
+</picture>
+</a>
 
-<p align="center">
-  <img src="./project-logo.png" alt="Logo de mus3o" width="220" />
-</p>
+<p align="center"><a href="https://mus3o.onrender.com/">Probar en vivo</a> · <a href="#-inicio-rápido">Inicio rápido</a> · <a href="#-demos-rápidas-parámetros-de-url">Demos</a> · <a href="#-documentación-técnica">Documentación</a></p>
+
+<picture>
+  <source media="(max-width: 600px)" srcset="./assets/readme/flow-mobile.svg" />
+  <img src="./assets/readme/flow.svg" width="100%" alt="Tus apuntes → Guion compacto → Museo 3D → Recorrido → Repaso" />
+</picture>
+
+<picture>
+  <source media="(max-width: 600px)" srcset="./assets/readme/metrics-mobile.svg" />
+  <img src="./assets/readme/metrics.svg" width="100%" alt="Tokens que escribe la IA para generar un museo: JSON completo 10.900, DSL compacto 1.800. Cifras aproximadas del propio proyecto. · 22 equipos compitieron; mus3o quedó primero · 5 museos listos para entrar sin IA ni costo" />
+</picture>
+<!-- animated-readme:end -->
+
+[![Demo en vivo](https://img.shields.io/badge/Demo%20en%20vivo-mus3o.onrender.com-success?style=for-the-badge)](https://mus3o.onrender.com/) ![Track](https://img.shields.io/badge/Track-Three--Dimensional-orange?style=for-the-badge) ![React](https://img.shields.io/badge/React%20Three%20Fiber-3D-blue?style=for-the-badge) ![Anthropic](https://img.shields.io/badge/Anthropic-Claude%205.5-black?style=for-the-badge)
 
 <p align="center">
   🥇 <strong>PROYECTO GANADOR DEL 1ER LUGAR GENERAL — PLATANUS HACK 26</strong><br/>
@@ -18,9 +35,7 @@
 
 <p align="center">
   <strong>Transforma apuntes de estudio y temas complejos en palacios de la memoria 3D explorables en primera persona.</strong><br/>
-  Basado en el método de Loci, modelos 3D dinámicos, dioramas inmersivos y repaso espaciado con validación criptográfica y estricta disciplina de costos.<br/>
-  🌐 <strong>Probar ahora:</strong> <a href="https://mus3o.onrender.com/">https://mus3o.onrender.com/</a> · <strong>Código:</strong> <a href="https://github.com/Jrgil20/mus3o">github.com/Jrgil20/mus3o</a><br/>
-  ✅ <strong>Estado de entrega:</strong> versión mejorada y verificada, lista para aprobar la entrega.
+  Basado en el método de Loci, modelos 3D dinámicos, dioramas inmersivos y repaso espaciado con validación criptográfica y estricta disciplina de costos.
 </p>
 
 ---
@@ -177,16 +192,12 @@ Toda la especificación técnica vive en el directorio [`docs/`](./docs/README.m
 
 ---
 
-## 📬 Entrega y contacto
+## 📬 Contacto
 
 - **Probar:** [https://mus3o.onrender.com/](https://mus3o.onrender.com/)
 - **Código:** [https://github.com/Jrgil20/mus3o](https://github.com/Jrgil20/mus3o)
-- **Estado:** versión mejorada y verificada, lista para revisar y aprobar la entrega. Los ejemplos públicos (museos destacados y demos) funcionan hardcodeados, sin IA de pago ni API key.
+- Los ejemplos públicos (museos destacados y demos) funcionan hardcodeados, sin IA de pago ni API key.
 - **Contacto:** Jesús Gil — [jrgil.20@est.ucab.edu.ve](mailto:jrgil.20@est.ucab.edu.ve)
-
-**Para enviar por correo:** usa el asunto «mus3o — museo 3D para estudiar tus apuntes» e incluye este texto listo:
-
-> Te comparto **mus3o**, un museo 3D interactivo que convierte apuntes o temas de estudio en salas explorables en primera persona. Puedes probarlo sin instalar nada en https://mus3o.onrender.com/ (entra directo a un museo listo o usa `?demo=ia`, `?demo=historia` o `?demo=medicina`; no hace falta IA ni API key). El código está en https://github.com/Jrgil20/mus3o y en el README están las instrucciones para correrlo en local (`npm install && npm run dev`, o `npm run build && npm start`). Quedo atento a tus comentarios para aprobar la entrega.
 
 ---
 
