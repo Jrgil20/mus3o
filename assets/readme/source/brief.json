@@ -134,5 +134,9 @@
       "text": "Documentación",
       "url": "#-documentación-técnica"
     }
-  ]
+  ],
+  "places": {
+    "flow": "🏛️ Qué es mus3o",
+    "metrics": "⚡ Arquitectura de Alto Rendimiento y Control de Costos"
+  }
 }

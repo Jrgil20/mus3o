@@ -9,16 +9,6 @@
 </a>
 
 <p align="center"><a href="https://mus3o.onrender.com/">Probar en vivo</a> · <a href="#-inicio-rápido">Inicio rápido</a> · <a href="#-demos-rápidas-parámetros-de-url">Demos</a> · <a href="#-documentación-técnica">Documentación</a></p>
-
-<picture>
-  <source media="(max-width: 600px)" srcset="./assets/readme/flow-mobile.svg" />
-  <img src="./assets/readme/flow.svg" width="100%" alt="Tus apuntes → Guion compacto → Museo 3D → Recorrido → Repaso" />
-</picture>
-
-<picture>
-  <source media="(max-width: 600px)" srcset="./assets/readme/metrics-mobile.svg" />
-  <img src="./assets/readme/metrics.svg" width="100%" alt="Tokens que escribe la IA para generar un museo: JSON completo 10.900, DSL compacto 1.800. Cifras aproximadas del propio proyecto. · 22 equipos compitieron; mus3o quedó primero · 5 museos listos para entrar sin IA ni costo" />
-</picture>
 <!-- animated-readme:end -->
 
 [![Demo en vivo](https://img.shields.io/badge/Demo%20en%20vivo-mus3o.onrender.com-success?style=for-the-badge)](https://mus3o.onrender.com/) ![Track](https://img.shields.io/badge/Track-Three--Dimensional-orange?style=for-the-badge) ![React](https://img.shields.io/badge/React%20Three%20Fiber-3D-blue?style=for-the-badge) ![Anthropic](https://img.shields.io/badge/Anthropic-Claude%205.5-black?style=for-the-badge)
@@ -57,6 +47,13 @@
 
 ## 🏛️ Qué es mus3o
 
+<!-- animated-readme:start flow -->
+<picture>
+  <source media="(max-width: 600px)" srcset="./assets/readme/flow-mobile.svg" />
+  <img src="./assets/readme/flow.svg" width="100%" alt="Tus apuntes → Guion compacto → Museo 3D → Recorrido → Repaso" />
+</picture>
+<!-- animated-readme:end flow -->
+
 **mus3o** revoluciona el aprendizaje activo convirtiendo texto plano en una experiencia tridimensional inmersiva:
 - **Salas Temáticas y Totems 3D:** Cada tema genera una sala arquitectónica conectada mediante grafos de prerrequisitos (DAG), con pedestales y modelos 3D que anclan visualmente cada concepto.
 - **Ventanas a Dioramas:** Cuadros interactivos que permiten "entrar" a maquetas 3D vivas (con terreno procedural, atmósfera y personajes) para consolidar recuerdos de eventos históricos, geográficos y biológicos.
@@ -75,6 +72,13 @@
 ---
 
 ## ⚡ Arquitectura de Alto Rendimiento y Control de Costos
+
+<!-- animated-readme:start metrics -->
+<picture>
+  <source media="(max-width: 600px)" srcset="./assets/readme/metrics-mobile.svg" />
+  <img src="./assets/readme/metrics.svg" width="100%" alt="Tokens que escribe la IA para generar un museo: JSON completo 10.900, DSL compacto 1.800. Cifras aproximadas del propio proyecto. · 22 equipos compitieron; mus3o quedó primero · 5 museos listos para entrar sin IA ni costo" />
+</picture>
+<!-- animated-readme:end metrics -->
 
 Diseñado bajo el principio de que **la IA razona y el código ensambla**, mus3o implementa un pipeline optimizado que reduce el costo por museo en más de un **70%–84%**:
 
